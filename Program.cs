@@ -9,7 +9,7 @@ namespace VM
         {
             Console.WriteLine("--Initializing Virtual Machine--");
             var memory = new MainMemory();
-            var cpu = new CPU(memory);
+            var cpu = new CPU();
             var loader = new Loader(memory);
             var interpreter = new Interpreter(cpu, memory);
             var vm = new VirtualMachine(cpu, memory, loader, interpreter);

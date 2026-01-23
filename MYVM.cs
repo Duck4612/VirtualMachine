@@ -7,7 +7,6 @@ namespace VM
         private readonly MainMemory memory = memory;
         private readonly Loader loader = loader;
         private readonly Interpreter interpreter = interpreter;
-        private bool verbose;
 
         public string shellPrompt => "MYVM> ";
 
@@ -55,13 +54,11 @@ namespace VM
                             Console.WriteLine("Usage: load [-v] <program.osx>");
                             return;
                         }
-                        verbose = true;
-                        loader.Load(command[2], verbose);
+                        loader.Load(command[2], true);
                     }
                     else
                     {
-                        verbose = false;
-                        loader.Load(command[1], verbose);
+                        loader.Load(command[1]);
                     }
                     break;
                 case "run":
@@ -77,47 +74,76 @@ namespace VM
                             Console.WriteLine("Usage: run [-v] <program.osx>");
                             return;
                         }
-                        verbose = true;
-                        interpreter.Execute(memory.GetProgram(command[2]), verbose);
+                        interpreter.Execute(command[2], true);
                     }
                     else
                     {
-                        verbose = false;
-                        interpreter.Execute(memory.GetProgram(command[1]), verbose);
+                        interpreter.Execute(command[1]);
                     }
                     break;
                 case "coredump":
-                    if (command.Length < 2 || command.Length > 3)
+                    switch (command.Length)
                     {
-                        Console.WriteLine("Usage: coredump [-v] <program.osx>");
-                        return;
-                    }
-                    if (command[1].ToLower() == "-v")
-                    {
-                        verbose = true;
-                        memory.CoreDump(command[2], verbose);
-                    }
-                    else
-                    {
-                        verbose = false;
-                        memory.CoreDump(command[1], verbose);
+                        case 1:
+                            memory.CoreDump(false);
+                            return;
+                        case 2:
+                            if (command[1].ToLower() == "-v")
+                            {
+                                memory.CoreDump(true);
+                            }
+                            else
+                            {
+                                memory.CoreDump(command[1], false);
+                            }
+                            break;
+                        case 3:
+                            if (command[1].ToLower() == "-v")
+                            {
+                                memory.CoreDump(command[2], true);
+                            }
+                            else
+                            {
+                                Console.WriteLine("Usage: coredump [-v] [<program.osx>]");
+                                return;
+                            }
+                            break;
+                        default:
+                            Console.WriteLine("Usage: coredump [-v] [<program.osx>]");
+                            return;
                     }
                     break;
                 case "errordump":
-                    if (command.Length < 2 || command.Length > 3)
+                    switch (command.Length)
                     {
-                        Console.WriteLine("Usage: errordump [-v] <program.osx>");
-                        return;
-                    }
-                    if (command[1].ToLower() == "-v")
-                    {
-                        verbose = true;
-                        memory.ErrorDump(command[2], verbose);
-                    }
-                    else
-                    {
-                        verbose = false;
-                        memory.ErrorDump(command[1], verbose);
+                        case 1:
+                            memory.ErrorDump(false);
+                            return;
+                        case 2:
+                            if (command[1].ToLower() == "-v")
+                            {
+                                memory.ErrorDump(true);
+                            }
+                            else
+                            {
+                                memory.ErrorDump(command[1], false);
+                            }
+                            break;
+                        case 3:
+                            if (command[1].ToLower() == "-v")
+                            {
+                                verbose = true;
+                                memory.ErrorDump(command[2], false);
+                            }
+                            else
+                            {
+                                Console.WriteLine("Usage: errordump [-v] [<program.osx>]");
+                                return;
+                            }
+                            break;
+                        default:
+                            Console.WriteLine("Usage: errordump [-v] [<program.osx>]");
+                            return;
                     }
                     break;
                 case "quit":
@@ -127,7 +153,7 @@ namespace VM
                     Help();
                     break;
                 default:
-                    Console.WriteLine("Unknown VM command: {0}", command[0]);
+                    Console.WriteLine("Unknown MYVM command: {0}", command[0]);
                     Console.WriteLine("For a help or a list of commands use 'help'");
                     break;
             }
@@ -138,8 +164,8 @@ namespace VM
             Console.WriteLine("MYVM Shell Help:");
             Console.WriteLine("load [-v] <program.osx>  : Load an osx file into memory. Use -v for verbose output.");
             Console.WriteLine("run [-v] <program.osx> : Run a program from memory. Use -v for verbose output.");
-            Console.WriteLine("coredump [-v] <program.osx> : Dump the contents of memory to a file. Use -v for verbose output.");
-            Console.WriteLine("errordump [-v] <program.osx>    : Dump the error log related to a program. Use -v for verbose output. Dumps the entire error log if no program is specified.");
+            Console.WriteLine("coredump [-v] [<program.osx>] : Dump the contents of memory to a file. Use -v for verbose output.");
+            Console.WriteLine("errordump [-v] [<program.osx>]    : Dump the error log related to a program. Use -v for verbose output. Dumps the entire error log if no program is specified.");
             Console.WriteLine("exit                : Exit the current shell (return to VM shell).");
             Console.WriteLine("quit               : Quit the virtual machine.");
             Console.WriteLine("help                : Display this help message.");

@@ -2,9 +2,9 @@
 
 namespace VM
 {
-    public class CPU(MainMemory memory)
+    public class CPU()
     {
-        private readonly MainMemory memory = memory; 
+        
         public enum REG_ID
         {
             R0 = 0,

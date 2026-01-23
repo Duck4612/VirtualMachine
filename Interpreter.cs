@@ -39,7 +39,6 @@
             MVI = 22
         }
 
-
         static string[] INSTR_NAME = {
             "ADR", "MOV", "STR", "STRB", "LDR", "LDRB", "BX", "B",
             "BNE", "BGT", "BLT", "BEQ", "CMP", "AND", "ORR", "EOR",
@@ -53,13 +52,10 @@
             INT2 = 2
         }
 
-        private static int temp = 0;
-
-
-        char[] text = new char[255];
-
-        public void Execute(MainMemory.ProgramInfo pInfo, bool verbose)
+        public void Execute(string programName) => Execute(programName, false);
+        public void Execute(string programName, bool verbose)
         {
+            var pInfo = memory.GetProgram(programName);
             this.verbose = verbose;
             switch (pInfo.status)
             {

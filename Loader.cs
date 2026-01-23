@@ -18,7 +18,7 @@ namespace VM
 
         private readonly MainMemory memory;
         private bool verbose;
-
+        public void Load(string bFile) => Load(bFile, false);
         public void Load(string bFile, bool verbose)
         {
             this.verbose = verbose;

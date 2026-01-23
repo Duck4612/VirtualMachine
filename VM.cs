@@ -7,7 +7,6 @@ namespace VM
         private readonly MainMemory memory = memory;
         private readonly Loader loader = loader;
         private readonly Interpreter interpreter = interpreter;
-        private bool verbose;
 
 		public string shellPrompt => "VM> ";
 
@@ -55,13 +54,11 @@ namespace VM
                             Console.WriteLine("Usage: load [-v] <program.osx>");
                             return;
                         }
-                        verbose = true;
-                        loader.Load(command[2], verbose);
+                        loader.Load(command[2], true);
                     }
                     else
                     {
-                        verbose = false;
-                        loader.Load(command[1], verbose);
+                        loader.Load(command[1]);
                     }
                     break;
                 case "run":
@@ -77,13 +74,11 @@ namespace VM
                             Console.WriteLine("Usage: run [-v] <program.osx>");
                             return;
                         }
-                        verbose = true;
-                        interpreter.Execute(memory.GetProgram(command[2]), verbose);
+                        interpreter.Execute(command[2], true);
                     }
                     else
                     {
-                        verbose = false;
-                        interpreter.Execute(memory.GetProgram(command[1]), verbose);
+                        interpreter.Execute(command[1]);
                     }
                     break;
                 case "coredump":
@@ -95,20 +90,17 @@ namespace VM
                         case 2:
                             if (command[1].ToLower() == "-v")
                             {
-                                verbose = true;
-                                memory.CoreDump(verbose);
+                                memory.CoreDump(true);
                             }
                             else
                             {
-                                verbose = false;
-                                memory.CoreDump(command[1], verbose);
+                                memory.CoreDump(command[1], false);
                             }
                             break;
                         case 3:
                             if (command[1].ToLower() == "-v")
                             {
-                                verbose = true;
-                                memory.CoreDump(command[2], verbose);
+                                memory.CoreDump(command[2], true);
                             }
                             else
                             {
@@ -130,20 +122,18 @@ namespace VM
                         case 2:
                             if (command[1].ToLower() == "-v")
                             {
-                                verbose = true;
-                                memory.ErrorDump(verbose);
+                                memory.ErrorDump(true);
                             }
                             else
                             {
-                                verbose = false;
-                                memory.ErrorDump(command[1], verbose);
+                                memory.ErrorDump(command[1], false);
                             }
                             break;
                         case 3:
                             if (command[1].ToLower() == "-v")
                             {
                                 verbose = true;
-                                memory.ErrorDump(command[2], verbose);
+                                memory.ErrorDump(command[2], false);
                             }
                             else
                             {
