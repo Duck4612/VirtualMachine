@@ -132,8 +132,7 @@ namespace VM
                         case 3:
                             if (command[1].ToLower() == "-v")
                             {
-                                verbose = true;
-                                memory.ErrorDump(command[2], false);
+                                memory.ErrorDump(command[2], true);
                             }
                             else
                             {

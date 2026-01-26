@@ -49,7 +49,8 @@
         {
             INT0 = 0,
             INT1 = 1,
-            INT2 = 2
+            INT2 = 2,
+            INT10 = 10
         }
 
         public void Execute(string programName) => Execute(programName, false);
@@ -203,11 +204,16 @@
                         switch (Interrupt)
                         {
                             case INTRPT.INT0:
-                                Console.ReadLine();
+                                var message = Console.ReadLine();
+                                VerboseLog(message!);
                                 break;
                             case INTRPT.INT1:
-                                Console.WriteLine("The result of register 1 is {0}", temp);
+                                Console.WriteLine("The result of register 1 is {0}", cpu.GetRegister(CPU.REG_ID.R1));
                                 break;
+                            case INTRPT.INT10:
+                                Console.WriteLine("Halt instruction received, terminating program");
+                                cpu.ModeBit = 1; //switch back to user mode
+                                return;
                             default:
                                 Console.WriteLine("Loading unknown interrupt: {0}", Interrupt);
                                 break;

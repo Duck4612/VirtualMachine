@@ -1,18 +1,18 @@
-﻿using System;
-using VM;
-
-public class VirtualMachine
+﻿namespace VM
 {
-    public VirtualMachine(CPU cpu, MainMemory memory, Loader loader, Interpreter interpreter)
+    public class VirtualMachine
     {
-        Cpu = cpu;
-        Memory = memory;
-        Loader = loader;
-        Interpreter = interpreter;
-    }
+        public VirtualMachine(CPU cpu, MainMemory memory, Loader loader, Interpreter interpreter)
+        {
+            Cpu = cpu;
+            Memory = memory;
+            Loader = loader;
+            Interpreter = interpreter;
+        }
 
-    public CPU Cpu { get; }
-    public MainMemory Memory { get; }
-    public Loader Loader { get; }
-    public Interpreter Interpreter { get; }
+        public CPU Cpu { get; }
+        public MainMemory Memory { get; }
+        public Loader Loader { get; }
+        public Interpreter Interpreter { get; }
+    }
 }
