@@ -56,12 +56,12 @@ namespace VM
                             return;
                         }
                         verbose = true;
-                        loader.Load(command[2], verbose);
+                        loader.AddFileToLoad(command[2], verbose);
                     }
                     else
                     {
                         verbose = false;
-                        loader.Load(command[1], verbose);
+                        loader.AddFileToLoad(command[1], verbose);
                     }
                     break;
                 case "run":
@@ -78,12 +78,12 @@ namespace VM
                             return;
                         }
                         verbose = true;
-                        interpreter.Execute(memory.GetProgram(command[2]), verbose);
+                        interpreter.Execute(memory.PIDFromName(command[2]), verbose);
                     }
                     else
                     {
                         verbose = false;
-                        interpreter.Execute(memory.GetProgram(command[1]), verbose);
+                        interpreter.Execute(memory.PIDFromName(command[1]), verbose);
                     }
                     break;
                 case "coredump":
@@ -101,14 +101,14 @@ namespace VM
                             else
                             {
                                 verbose = false;
-                                memory.CoreDump(command[1], verbose);
+                                memory.CoreDump(memory.PIDFromName(command[1]), verbose);
                             }
                             break;
                         case 3:
                             if (command[1].ToLower() == "-v")
                             {
                                 verbose = true;
-                                memory.CoreDump(command[2], verbose);
+                                memory.CoreDump(memory.PIDFromName(command[2]), verbose);
                             }
                             else
                             {

@@ -1,4 +1,6 @@
-﻿namespace VM
+﻿using System.Security.Cryptography;
+
+namespace VM
 {
     public class Interpreter
     {
@@ -10,35 +12,8 @@
 
         private readonly MainMemory memory;
         private readonly CPU cpu;
+
         private bool verbose;
-
-        public enum INSTR
-        {
-            ADR = 0,
-            MOV = 1,
-            STR = 2,
-            STRB = 3,
-            LDR = 4,
-            LDRB = 5,
-            BX = 6,
-            B = 7,
-            BNE = 8,
-            BGT = 9,
-            BLT = 10,
-            BEQ = 11,
-            CMP = 12,
-            AND = 13,
-            ORR = 14,
-            EOR = 15,
-            ADD = 16,
-            SUB = 17,
-            MUL = 18,
-            DIV = 19,
-            SWI = 20,
-            BL = 21,
-            MVI = 22
-        }
-
 
         static string[] INSTR_NAME = {
             "ADR", "MOV", "STR", "STRB", "LDR", "LDRB", "BX", "B",
@@ -46,200 +21,212 @@
             "ADD", "SUB", "MUL", "DIV", "SWI", "BL", "MVI"
         };
 
-        public enum INTRPT
+        public void Step(int PID)
         {
-            INT0 = 0,
-            INT1 = 1,
-            INT2 = 2
-        }
-
-        private static int temp = 0;
-
-
-        char[] text = new char[255];
-
-        public void Execute(MainMemory.ProgramInfo pInfo, bool verbose)
-        {
-            this.verbose = verbose;
-            switch (pInfo.status)
+            var pcb = memory.GetPCB(PID);
+            if (pcb is null)
             {
-                case MainMemory.ProgramStatus.New:
-                    VerboseLog("Program " + pInfo.programName + " is in NEW state.");
-                    break;
-                case MainMemory.ProgramStatus.Ready:
-                    VerboseLog("Program " + pInfo.programName + " is in READY state.");
-                    break;
-                case MainMemory.ProgramStatus.Running:
-                    memory.SetError("Program " + pInfo.programName + " is not in a valid state to execute.");
-                    VerboseLog("Program " + pInfo.programName + " is in RUNNING state.");
-                    return;
-                case MainMemory.ProgramStatus.Waiting:
-                    memory.SetError("Program " + pInfo.programName + " is not in a valid state to execute.");
-                    VerboseLog("Program " + pInfo.programName + " is in WAITING state.");
-                    return;
-                case MainMemory.ProgramStatus.Terminated:
-                    memory.SetError("Program " + pInfo.programName + " is not in a valid state to execute.");
-                    VerboseLog("Program " + pInfo.programName + " is in TERMINATED state.");
-                    return;
-                case MainMemory.ProgramStatus.None:
-                    memory.SetError("Program " + pInfo.programName + " not loaded in memory.");
-                    VerboseLog("Program " + pInfo.programName + " is in NONE state.");
-                    return;
+                memory.SetError("Program " + PID + " not found in program directory to execute.");
+                return;
             }
+
+            verbose = pcb.verbose;
+            if (!ValidProgramStatus(pcb))
+                return;
 
             VerboseLog("Interpreter beginning execution...");
-            VerboseLog(pInfo.infoMessage);
-
-            pInfo.status = MainMemory.ProgramStatus.Running;
-
-            for (cpu.SetRegister(CPU.REG_ID.PC, pInfo.PC + pInfo.loaderAddress); cpu.GetRegister(CPU.REG_ID.PC) < pInfo.bSize + pInfo.loaderAddress; cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(CPU.REG_ID.PC)+6))
+            memory.SetProgramStatus(PID, ProgramStatus.Running);
+            cpu.LoadRegistersFromPCB(pcb);
+            var PC = cpu.GetRegister(Reg.PC);
+            var Byte = (INSTR)memory.GetMemory(PC);
+            VerboseLog("PC: " + PC + " | Instruction: " + INSTR_NAME[(int)Byte]);
+            bool halt = Interpret(Byte, PC);
+            cpu.IncrementPC(6);
+            cpu.SaveRegistersToPCB(pcb); //perhaps this should be done only on context switch? ie when cpu loadedPID changes
+            if (halt || cpu.GetRegister(Reg.PC) > pcb.upperMemoryLimit)
             {
-                var PC = cpu.GetRegister(CPU.REG_ID.PC);
-                var Byte = (INSTR)memory.GetMemory(cpu.GetRegister(CPU.REG_ID.PC));
-                VerboseLog("PC: " + PC + " | Instruction: " + INSTR_NAME[(int)Byte]);
-                switch (Byte)
-                {
-                    case INSTR.ADR:
-                        var register = memory.GetMemory(cpu.GetRegister(CPU.REG_ID.PC) + 1);
-                        var value = BitConverter.ToInt32([
-                            memory.GetMemory(PC + 2),
-                            memory.GetMemory(PC + 3),
-                            memory.GetMemory(PC + 4),
-                            memory.GetMemory(PC + 5)
-                        ], 0);
-                        cpu.SetRegister(register, value); 
-                        break;
-                    case INSTR.MOV:
-                        register = memory.GetMemory(PC + 1);
-                        value = cpu.GetRegister(memory.GetMemory(PC + 2));
-                        cpu.SetRegister(register, value);
-                        break;
-                    case INSTR.STR:
-                        var location = cpu.GetRegister(memory.GetMemory(PC + 2));
-                        value = cpu.GetRegister(memory.GetMemory(PC + 1));
-                        memory.SetMemory(location, (byte)value);
-                        break;
-                    case INSTR.STRB:
-                        location = cpu.GetRegister(memory.GetMemory(PC + 2));
-                        value = (byte)cpu.GetRegister(memory.GetMemory(PC + 1)) & 0xFF;
-                        memory.SetMemory(location, (byte)value);
-                        break;
-                    case INSTR.LDR:
-                        register = memory.GetMemory(PC + 1);
-                        value = memory.GetMemory(cpu.GetRegister(memory.GetMemory(PC + 2)));
-                        cpu.SetRegister(register, value);
-                        break;
-                    case INSTR.LDRB:
-                        register = memory.GetMemory(PC + 1);
-                        value = (byte)memory.GetMemory(cpu.GetRegister(memory.GetMemory(PC + 2)));
-                        cpu.SetRegister(register, value);
-                        break;
-                    case INSTR.BX:
-                        cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
-                        break;
-                    case INSTR.B:
-                        cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
-                        break;
-                    case INSTR.BNE:
-                        if (cpu.GetRegister(CPU.REG_ID.Z) != 0)
-                        {
-                            cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
-                        }
-                        break;
-                    case INSTR.BGT:
-                        if (cpu.GetRegister(CPU.REG_ID.Z) > 0)
-                        {
-                            cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
-                        }
-                        break;
-                    case INSTR.BLT:
-                        if (cpu.GetRegister(CPU.REG_ID.Z) < 0)
-                        {
-                            cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
-                        }
-                        break;
-                    case INSTR.BEQ:
-                        if (cpu.GetRegister(CPU.REG_ID.Z) == 0)
-                        {
-                            cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
-                        }
-                        break;
-                    case INSTR.CMP:
-                        value = cpu.GetRegister(memory.GetMemory(PC + 1)) - cpu.GetRegister(memory.GetMemory(PC + 2));
-                        cpu.SetRegister(CPU.REG_ID.Z, value);
-                        break;
-                    case INSTR.AND:
-                        value = cpu.GetRegister(memory.GetMemory(PC + 1)) & cpu.GetRegister(memory.GetMemory(PC + 2));
-                        cpu.SetRegister(CPU.REG_ID.Z, value);
-                        break;
-                    case INSTR.ORR:
-                        value = cpu.GetRegister(memory.GetMemory(PC + 1)) | cpu.GetRegister(memory.GetMemory(PC + 2));
-                        cpu.SetRegister(CPU.REG_ID.Z, value);
-                        break;
-                    case INSTR.EOR:
-                        value = cpu.GetRegister(memory.GetMemory(PC + 1)) ^ cpu.GetRegister(memory.GetMemory(PC + 2));
-                        cpu.SetRegister(CPU.REG_ID.Z, value);
-                        break;
-                    case INSTR.ADD:
-                        register = memory.GetMemory(PC + 1);
-                        value = cpu.GetRegister(memory.GetMemory(PC + 2)) + cpu.GetRegister(memory.GetMemory(PC + 3));
-                        cpu.SetRegister(register, value);
-                        break;
-                    case INSTR.SUB:
-                        register = memory.GetMemory(PC + 1);
-                        value = cpu.GetRegister(memory.GetMemory(PC + 2)) - cpu.GetRegister(memory.GetMemory(PC + 3));
-                        cpu.SetRegister(register, value); 
-                        break;
-                    case INSTR.MUL:
-                        register = memory.GetMemory(PC + 1);
-                        value = cpu.GetRegister(memory.GetMemory(PC + 2)) * cpu.GetRegister(memory.GetMemory(PC + 3));
-                        cpu.SetRegister(register, value);
-                        break;
-                    case INSTR.DIV:
-                        register = memory.GetMemory(PC + 1);
-                        value = cpu.GetRegister(memory.GetMemory(PC + 2)) / cpu.GetRegister(memory.GetMemory(PC + 3));
-                        cpu.SetRegister(register, value);
-                        break;
-                    case INSTR.SWI:
-                        INTRPT Interrupt = (INTRPT)memory.GetMemory(PC + 1);
-                        cpu.ModeBit = 0; //switch to kernel mode
-                        VerboseLog("Switched mode bit to kernel mode (" + cpu.ModeBit + ")");
-                        switch (Interrupt)
-                        {
-                            case INTRPT.INT0:
-                                Console.ReadLine();
-                                break;
-                            case INTRPT.INT1:
-                                Console.WriteLine("The result of register 1 is {0}", temp);
-                                break;
-                            default:
-                                Console.WriteLine("Loading unknown interrupt: {0}", Interrupt);
-                                break;
-                        }
-                        cpu.ModeBit = 1; //switch back to user mode
-                        VerboseLog("Switched mode bit to user mode (" + cpu.ModeBit + ")");
-                        break;
-
-                    case INSTR.BL:
-                        cpu.SetRegister(CPU.REG_ID.R5, PC + 6); //store return address in R11
-                        cpu.SetRegister(CPU.REG_ID.PC, memory.GetMemory(PC + 1) - 6);
-                        break;
-                    case INSTR.MVI:
-                        register = memory.GetMemory(cpu.GetRegister(CPU.REG_ID.PC) + 1);
-                        value = BitConverter.ToInt32([
-                            memory.GetMemory(PC + 2),
-                            memory.GetMemory(PC + 3),
-                            memory.GetMemory(PC + 4),
-                            memory.GetMemory(PC + 5)
-                        ], 0);
-                        cpu.SetRegister(register, value);
-                        break;
-                    default:
-                        VerboseLog("Loading unknown instruction: {0}" + Byte);
-                        break;
-                }
+                memory.SetProgramStatus(PID, ProgramStatus.Terminated);
+                VerboseLog("Program " + PID + " has terminated.");
             }
-            Console.WriteLine("Executed");
+        }
+
+
+
+        private bool Interpret(INSTR Byte, int PC)
+        {
+            switch (Byte)
+            {
+                case INSTR.ADR:
+                    var register = memory.GetMemory(cpu.GetRegister(Reg.PC) + 1);
+                    var value = BitConverter.ToInt32([
+                        memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4),
+                            memory.GetMemory(PC + 5)
+                    ], 0);
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.MOV:
+                    register = memory.GetMemory(PC + 1);
+                    value = cpu.GetRegister(memory.GetMemory(PC + 2));
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.STR:
+                    var location = cpu.GetRegister(memory.GetMemory(PC + 2));
+                    value = cpu.GetRegister(memory.GetMemory(PC + 1));
+                    memory.SetMemory(location, (byte)value);
+                    break;
+                case INSTR.STRB:
+                    location = cpu.GetRegister(memory.GetMemory(PC + 2));
+                    value = (byte)cpu.GetRegister(memory.GetMemory(PC + 1)) & 0xFF;
+                    memory.SetMemory(location, (byte)value);
+                    break;
+                case INSTR.LDR:
+                    register = memory.GetMemory(PC + 1);
+                    value = memory.GetMemory(cpu.GetRegister(memory.GetMemory(PC + 2)));
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.LDRB:
+                    register = memory.GetMemory(PC + 1);
+                    value = (byte)memory.GetMemory(cpu.GetRegister(memory.GetMemory(PC + 2)));
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.BX:
+                    cpu.SetRegister(Reg.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                    break;
+                case INSTR.B:
+                    cpu.SetRegister(Reg.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                    break;
+                case INSTR.BNE:
+                    if (cpu.GetRegister(Reg.Z) != 0)
+                    {
+                        cpu.SetRegister(Reg.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                    }
+                    break;
+                case INSTR.BGT:
+                    if (cpu.GetRegister(Reg.Z) > 0)
+                    {
+                        cpu.SetRegister(Reg.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                    }
+                    break;
+                case INSTR.BLT:
+                    if (cpu.GetRegister(Reg.Z) < 0)
+                    {
+                        cpu.SetRegister(Reg.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                    }
+                    break;
+                case INSTR.BEQ:
+                    if (cpu.GetRegister(Reg.Z) == 0)
+                    {
+                        cpu.SetRegister(Reg.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                    }
+                    break;
+                case INSTR.CMP:
+                    value = cpu.GetRegister(memory.GetMemory(PC + 1)) - cpu.GetRegister(memory.GetMemory(PC + 2));
+                    cpu.SetRegister(Reg.Z, value);
+                    break;
+                case INSTR.AND:
+                    value = cpu.GetRegister(memory.GetMemory(PC + 1)) & cpu.GetRegister(memory.GetMemory(PC + 2));
+                    cpu.SetRegister(Reg.Z, value);
+                    break;
+                case INSTR.ORR:
+                    value = cpu.GetRegister(memory.GetMemory(PC + 1)) | cpu.GetRegister(memory.GetMemory(PC + 2));
+                    cpu.SetRegister(Reg.Z, value);
+                    break;
+                case INSTR.EOR:
+                    value = cpu.GetRegister(memory.GetMemory(PC + 1)) ^ cpu.GetRegister(memory.GetMemory(PC + 2));
+                    cpu.SetRegister(Reg.Z, value);
+                    break;
+                case INSTR.ADD:
+                    register = memory.GetMemory(PC + 1);
+                    value = cpu.GetRegister(memory.GetMemory(PC + 2)) + cpu.GetRegister(memory.GetMemory(PC + 3));
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.SUB:
+                    register = memory.GetMemory(PC + 1);
+                    value = cpu.GetRegister(memory.GetMemory(PC + 2)) - cpu.GetRegister(memory.GetMemory(PC + 3));
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.MUL:
+                    register = memory.GetMemory(PC + 1);
+                    value = cpu.GetRegister(memory.GetMemory(PC + 2)) * cpu.GetRegister(memory.GetMemory(PC + 3));
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.DIV:
+                    register = memory.GetMemory(PC + 1);
+                    value = cpu.GetRegister(memory.GetMemory(PC + 2)) / cpu.GetRegister(memory.GetMemory(PC + 3));
+                    cpu.SetRegister(register, value);
+                    break;
+                case INSTR.SWI:
+                    INTRPT Interrupt = (INTRPT)memory.GetMemory(PC + 1);
+                    cpu.ModeBit = 0; //switch to kernel mode
+                    VerboseLog("Switched mode bit to kernel mode (" + cpu.ModeBit + ")");
+                    switch (Interrupt)
+                    {
+                        case INTRPT.INT0:
+                            Console.ReadLine();
+                            break;
+                        case INTRPT.INT1:
+                            Console.WriteLine("The result of register 1 is {0}", cpu.GetRegister(Reg.R1));
+                            break;
+                        case INTRPT.INT10:
+                            return false; //terminate program
+                        default:
+                            Console.WriteLine("Loading unknown interrupt: {0}", Interrupt);
+                            break;
+                    }
+                    cpu.ModeBit = 1; //switch back to user mode
+                    VerboseLog("Switched mode bit to user mode (" + cpu.ModeBit + ")");
+                    break;
+
+                case INSTR.BL:
+                    cpu.SetRegister(Reg.R5, PC + 6); //store return address in R11
+                    cpu.SetRegister(Reg.PC, memory.GetMemory(PC + 1) - 6);
+                    break;
+                case INSTR.MVI:
+                    register = memory.GetMemory(cpu.GetRegister(Reg.PC) + 1);
+                    value = BitConverter.ToInt32([
+                        memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4),
+                            memory.GetMemory(PC + 5)
+                    ], 0);
+                    cpu.SetRegister(register, value);
+                    break;
+                default:
+                    VerboseLog("Loading unknown instruction: {0}" + Byte);
+                    break;
+            }
+            return true;
+        }
+
+        public bool ValidProgramStatus(PCB pcb)
+        {
+            var PID = pcb.PID;
+            switch (pcb.status)
+            {
+                case ProgramStatus.New:
+                    VerboseLog("Program " + PID + " is in NEW state.");
+                    memory.SetError("Program " + PID + " is not in a valid state to execute.");
+                    return false;
+                case ProgramStatus.Ready:
+                    VerboseLog("Program " + PID + " is in READY state.");
+                    return true;
+                case ProgramStatus.Running:
+                    memory.SetError("Program " + PID + " is not in a valid state to execute.");
+                    VerboseLog("Program " + PID + " is in RUNNING state.");
+                    return false;
+                case ProgramStatus.Waiting:
+                    memory.SetError("Program " + PID + " is not in a valid state to execute.");
+                    VerboseLog("Program " + PID + " is in WAITING state.");
+                    return false;
+                case ProgramStatus.Terminated:
+                    memory.SetError("Program " + PID + " is not in a valid state to execute.");
+                    VerboseLog("Program " + PID + " is in TERMINATED state.");
+                    return false;
+                default:
+                    return false;
+            }
         }
 
         private void VerboseLog(string message)

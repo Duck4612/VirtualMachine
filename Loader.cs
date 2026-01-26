@@ -1,16 +1,10 @@
-﻿using System;
-using System.Net.NetworkInformation;
-using System.Text;
+﻿using System.Text;
+using static VM.Loader;
 
 namespace VM
 {
-    public class Loader
+    public class Loader: IProcessTask
     {
-        //how to handle:
-        //out of bounds loading
-        //overlap loading
-        //these cause errors to be error dumped
-
         public Loader(MainMemory memory)
         {
             this.memory = memory;
@@ -18,89 +12,142 @@ namespace VM
 
         private readonly MainMemory memory;
         private bool verbose;
+        private readonly Queue<LoadInfo> loadQueue = new();
+        private LoadInfo? currentLoad;
 
-        public void Load(string bFile, bool verbose)
+        public struct LoadInfo
         {
-            this.verbose = verbose;
+            public string fileName;
+            public int PID;
+            public int loadIndex;
+            public bool verbose;
+        }
 
+        public bool Step(int pid)
+        {
+            if (currentLoad == null)
+            {
+                if (loadQueue.Count == 0)
+                    return false;
+
+                currentLoad = loadQueue.Dequeue();
+            }
+
+            if (!LoadNextByte(currentLoad.Value))
+            {
+                currentLoad = null;
+            }
+
+            return currentLoad != null || loadQueue.Count > 0;
+        }
+
+        public int? AddFileToLoad(string bFile, bool verbose)
+        {
             try
             {
                 using var fs = new FileStream(bFile, FileMode.Open, FileAccess.Read);
                 using var reader = new BinaryReader(fs, Encoding.ASCII);
 
-                var pInfo = memory.CreateProgramInfo(
-                    bFile,
-                    reader.ReadInt32(),
-                    reader.ReadInt32(),
-                    reader.ReadInt32()
-                );
+                int bSize = reader.ReadInt32();
+                int PC = reader.ReadInt32();
+                int loaderAddress = reader.ReadInt32();
 
-                if (!ValidLoad(memory, pInfo))
-                    return;
+                if (!ValidLoad(bSize, loaderAddress))
+                    return null;
 
-                memory.RegisterProgram(pInfo);
+                var pcb = memory.RegisterProgram(bSize, PC, loaderAddress, verbose);
 
-                VerboseLog("Loader beginning loading into main memory...");
-                VerboseLog("Program Name: " + pInfo.programName);
-                VerboseLog("Byte Size: " + pInfo.bSize);
-                VerboseLog("PC: " + pInfo.PC);
-                VerboseLog("Loader Address: " + pInfo.loaderAddress);
-
-                for (int i = pInfo.loaderAddress; i < pInfo.bSize + pInfo.loaderAddress; i++)
+                var loadInfo = new LoadInfo
                 {
-                    memory.SetMemory(i, reader.ReadByte());
-                    VerboseLog("Byte: " + memory.GetMemory(i));
-                }
+                    fileName = bFile,
+                    PID = pcb.PID,
+                    loadIndex = loaderAddress,
+                    verbose = verbose
+                };
 
-                VerboseLog("Loaded");
-                memory.SetProgramStatus(pInfo, MainMemory.ProgramStatus.Ready);
+                loadQueue.Enqueue(loadInfo);
+
+                return loadInfo.PID;
             }
-            catch (FileNotFoundException)
+            catch (Exception ex)
             {
-                ReportLoadError($"Binary file '{bFile}' not found.");
-            }
-            catch (UnauthorizedAccessException)
-            {
-                ReportLoadError($"Access denied when loading '{bFile}'.");
-            }
-            catch (EndOfStreamException)
-            {
-                ReportLoadError($"Binary file '{bFile}' is malformed or incomplete.");
-            }
-            catch (IOException ex)
-            {
-                ReportLoadError($"I/O error while loading '{bFile}': {ex.Message}");
+                var message = $"Error loading '{bFile}': {ex.Message}";
+                memory.SetError(message);
+                VerboseLog(message);
+                return null;
             }
         }
 
 
-        public bool ValidLoad(MainMemory memory, MainMemory.ProgramInfo pInfo)
+        private bool LoadNextByte(LoadInfo loadInfo)
         {
-            if (pInfo.loaderAddress < 0)
+            verbose = loadInfo.verbose;
+            var pcb = memory.GetPCB(loadInfo.PID)!;
+
+            try
             {
-                var message = "Loader Address (" + pInfo.loaderAddress + ") is negative for " + pInfo.programName;
+                using var fs = new FileStream(loadInfo.fileName, FileMode.Open, FileAccess.Read);
+                using var reader = new BinaryReader(fs, Encoding.ASCII);
+
+                int headerSize = 12;
+                int offsetInProgram = loadInfo.loadIndex - pcb.lowerMemoryLimit;
+
+                fs.Seek(headerSize + offsetInProgram, SeekOrigin.Begin);
+
+                byte dataByte = reader.ReadByte();
+                VerboseLog($"Loaded byte {dataByte} into address {loadInfo.loadIndex} for program {loadInfo.PID}");
+
+                memory.SetMemory(loadInfo.loadIndex++, dataByte);
+
+                if (loadInfo.loadIndex > pcb.upperMemoryLimit)
+                {
+                    VerboseLog($"Finished loading program {loadInfo.PID}");
+                    memory.SetProgramStatus(loadInfo.PID, ProgramStatus.Ready);
+                    return false;
+                }
+
+                currentLoad = loadInfo;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                var message = $"Error loading '{loadInfo.fileName}': {ex.Message}";
+                memory.SetError(message);
+                VerboseLog(message);
+                return false;
+            }
+        }
+
+
+        public bool ValidLoad(int bSize, int loaderAddress)
+        {
+            var lowerMemoryLimit = loaderAddress;
+            var upperMemoryLimit = loaderAddress + bSize - 1;
+            if (lowerMemoryLimit < 0)
+            {
+                var message = "Loader Address (" + lowerMemoryLimit + ") is negative";
                 memory.SetError(message);
                 VerboseLog(message);
                 return false;
             }
 
-            if (pInfo.loaderAddress + pInfo.bSize > memory.MemorySize())
+            if (upperMemoryLimit > memory.MemorySize())
             {
-                var message = "Loader Address (" + pInfo.loaderAddress + ") exceeds memory bounds (" + memory.MemorySize() + ") for " + pInfo.programName;
+                var message = "Program upper loading location (" + upperMemoryLimit + ") exceeds memory bounds (" + memory.MemorySize() + ")";
                 memory.SetError(message);
                 VerboseLog(message);
                 return false;
             }
 
-            foreach (var program in memory.programDirectory)
+            foreach (var process in memory.processTable)
             {
-                int existingStart = program.Value.loaderAddress;
-                int existingEnd = program.Value.loaderAddress + program.Value.bSize;
-                int newStart = pInfo.loaderAddress;
-                int newEnd = pInfo.loaderAddress + pInfo.bSize;
+                int existingStart = process.Value.lowerMemoryLimit;
+                int existingEnd = process.Value.upperMemoryLimit;
+                int newStart = lowerMemoryLimit;
+                int newEnd = upperMemoryLimit;
                 if ((newStart <= existingEnd && newStart >= existingStart) || (newEnd <= existingEnd && newEnd >= existingStart))
                 {
-                    var message = "Program " + pInfo.programName + " (" + newStart + "-" + newEnd + ") overlaps with existing program " + program.Key + " (" + existingStart + "-" + existingEnd + ")" ;
+                    var message = "Program bounds (" + newStart + "-" + newEnd + ") overlaps with existing program (" + process.Key + ") bounds (" + existingStart + "-" + existingEnd + ")" ;
                     memory.SetError(message);
                     VerboseLog(message);
                     return false;
@@ -115,12 +162,5 @@ namespace VM
             if (verbose)
                 Console.WriteLine(message);
         }
-
-        private void ReportLoadError(string message)
-        {
-            memory.SetError(message);
-            VerboseLog(message);
-        }
-
     }
 }

@@ -4,48 +4,53 @@ namespace VM
 {
     public class CPU(MainMemory memory)
     {
-        private readonly MainMemory memory = memory; 
-        public enum REG_ID
-        {
-            R0 = 0,
-            R1 = 1,
-            R2 = 2,
-            R3 = 3,
-            R4 = 4,
-            R5 = 5,
-            SP = 6,
-            FP = 7,
-            SL = 8,
-            Z = 9,
-            SB = 10,
-            PC = 11
-        }
-
         static string[] REG_NAME = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC" };
-        string[] IREG_NAME = { "[R0]", "[R1]", "[R2]", "[R3]", "[R4]", "[R5]", "[SP]", "[FP]", "[SL]", "[Z]", "[SB]", "[PC]" };
 
-        int[] REG = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        private int[] Registers = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
         public int ModeBit { get; set; } = 1; //1 = user mode, 0 = kernel mode
+        private int loadedPID = -1;
+        private readonly MainMemory memory = memory;
 
-        public void SetRegister(int regID, int value)
+        public void SetRegister(int regID, int value) => Registers[regID] = value;
+        
+        public void SetRegister(Reg regID, int value) => Registers[(int)regID] = value;
+        
+        public int GetRegister(int regID) => Registers[regID];
+        
+        public int GetRegister(Reg regID) => Registers[(int)regID];
+
+        public void IncrementPC(int value) => Registers[(int)Reg.PC] += value;
+
+        public void LoadRegistersFromPCB(PCB pcb)
         {
-            REG[regID] = value;
+            if (loadedPID == pcb.PID)
+                return;
+
+            //SaveRegistersToPCB(memory.GetPCB(loadedPID)!);
+            loadedPID = pcb.PID;
+
+            for (int i = 0; i < Registers.Length; i++)
+            {
+                Registers[i] = pcb.registers[i];
+            }
         }
 
-        public void SetRegister(REG_ID regID, int value)
+        public void SaveRegistersToPCB(PCB pcb)
         {
-            REG[(int)regID] = value;
+            for (int i = 0; i < Registers.Length; i++)
+            {
+                pcb.registers[i] = Registers[i];
+            }
         }
 
-        public int GetRegister(int regID)
+        public void PrintRegisters()
         {
-            return REG[regID];
-        }
-
-        public int GetRegister(REG_ID regID)
-        {
-            return REG[(int)regID];
+            Console.WriteLine("CPU Registers:");
+            for (int i = 0; i < Registers.Length; i++)
+            {
+                Console.WriteLine($"{REG_NAME[i]}: {Registers[i]}");
+            }
         }
     }
 }

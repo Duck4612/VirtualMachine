@@ -9,170 +9,191 @@ namespace VM
         private readonly byte[] memory = new byte[MemoryLength];
         private readonly string[] errors = new string[100000];
         private int errorIndex = 0;
+        private int PIDCounter = 1;
 
-        public Dictionary<string, ProgramInfo> programDirectory = new();
+        public Dictionary<int, PCB> processTable = new();
+        public Dictionary<int, string> processNames = new();
 
-        public struct ProgramInfo
+        private int? newQueueHead = null;
+        private int? newQueueTail = null;
+        private int? readyQueueHead = null;
+        private int? readyQueueTail = null;
+        private int? waitingQueueHead = null;
+        private int? waitingQueueTail = null;
+        private int? terminatedQueueHead = null;
+        private int? terminatedQueueTail = null;
+
+
+        public void SetMemory(int index, byte Byte) => memory[index] = Byte;
+        
+        public byte GetMemory(int index) => memory[index];
+        
+        public void SetError(string error) => errors[errorIndex++] = error;
+        
+        public PCB? GetPCB(int PID) => processTable.TryGetValue(PID, out PCB? value) ? value : null;
+        
+        public int MemorySize() => memory.Length;
+
+        public int PIDFromName(string programName)
         {
-            //PCB (process control block)
-            //process state
-            //process number
-            //process counter
-            //registers
-            //memory limits (where it is etc)
-            //list of open files
-            public int bSize, PC, loaderAddress;
-            public string programName, infoMessage;
-            public ProgramStatus status;
-        }
-
-        public enum ProgramStatus
-        {
-            New,
-            Ready,
-            Running,
-            Waiting,
-            Terminated,
-            None
-        }
-
-        public void SetMemory(int index, byte Byte)
-        {
-            memory[index] = Byte;
-        }
-
-        public byte GetMemory(int index)
-        {
-            return memory[index];
-        }
-
-        public void SetError(string error)
-        {
-            errors[errorIndex++] = error;
-        }
-
-        public ProgramInfo GetProgram(string programName)
-        {
-            if (!programDirectory.ContainsKey(programName))
+            foreach (var entry in processNames)
             {
-                SetError(programName + " not found in program directory.");
-                return new ProgramInfo { programName = programName, status = ProgramStatus.None };
+                if (entry.Value == programName)
+                {
+                    return entry.Key;
+                }
+            }
+            return -1; // Program name not found
+        }
+
+        public PCB RegisterProgram(int bSize, int PC, int loaderAddress,bool verbose)
+        {
+            var pcb = new PCB(PIDCounter++, bSize, PC, loaderAddress);
+            if (newQueueTail is null)
+            {
+                newQueueHead = newQueueTail = pcb.PID;
+            }
+            else
+            {
+                var tailPCB = GetPCB(newQueueTail.Value);
+                tailPCB!.PIDQueuePointer = pcb.PID;
+                newQueueTail = pcb.PID;
+            }
+            processTable[pcb.PID] = pcb;
+            return pcb;
+        }
+
+        public bool SetProgramStatus(int PID, ProgramStatus newStatus)
+        {
+            var pcb = GetPCB(PID);
+            if (pcb is null)
+            {
+                SetError("Program " + PID + " not found in program directory to set status.");
+                return false;
             }
 
-            return programDirectory[programName];
-        }
-
-        public ProgramInfo CreateProgramInfo(string programName, int bSize, int PC, int loaderAddress)
-        {
-            return new ProgramInfo
-            {
-                bSize = bSize,
-                PC = PC,
-                loaderAddress = loaderAddress,
-                programName = programName,
-                infoMessage = "\nProgram Name: "+programName+"\nbyte size: "+bSize+"\nPC: "+PC+"\nLoader Address: "+loaderAddress,
-                status = ProgramStatus.New
-            };
-        }
-
-        public int MemorySize()
-        {
-            return memory.Length;
-        }
-
-        public void RegisterProgram(ProgramInfo pInfo)
-        {
-            if (pInfo.status != ProgramStatus.New)
-            {
-                SetError("Program '" + pInfo.programName + "' status must be New to register.");
-                return;
-            }
-
-            if (programDirectory.ContainsKey(pInfo.programName))
-            {
-                //maybe change this to
-                //pInfo.status = ProgramStatus.Terminated;
-                SetError("Program '" + pInfo.programName + "' is already registered in program directory.");
-                return;
-            }
-
-            programDirectory[pInfo.programName] = pInfo;
-        }
-
-        public void SetProgramStatus(ProgramInfo pInfo, ProgramStatus status)
-        {
-            if (!programDirectory.ContainsKey(pInfo.programName) || pInfo.status == ProgramStatus.None)
-            {
-                SetError("Program '" + pInfo.programName + "' not found in program directory to set status.");
-                return;
-            }
-
-            switch (pInfo.status)
+            //update this to prevent invalid status changes
+            switch (newStatus)
             {
                 case ProgramStatus.New:
-                    if (status != ProgramStatus.Ready)
-                    {
-                        SetError("Invalid status transition from New to " + status + " for program '" + pInfo.programName + "'.");
-                        return;
-                    }
-                    break;
+                    SetError("Invalid attempt to return " + PID + " to 'New' status");
+                    return false;
                 case ProgramStatus.Ready:
-                    if (status != ProgramStatus.Running)
+                    if (pcb.status != ProgramStatus.New && pcb.status != ProgramStatus.Waiting)
                     {
-                        SetError("Invalid status transition from Ready to " + status + " for program '" + pInfo.programName + "'.");
-                        return;
+                        SetError("Invalid attempt to set " + PID + " to 'Ready' status from " + pcb.status);
+                        return false;
                     }
-                    break;
+                    if (pcb.status == ProgramStatus.Waiting)
+                    {
+                        waitingQueueHead = GetPCB(waitingQueueHead!.Value)!.PIDQueuePointer;
+                        if (waitingQueueHead is null)
+                        {
+                            waitingQueueTail = null;
+                        }
+                    }
+                    if (pcb.status == ProgramStatus.New)
+                    {
+                        newQueueHead = GetPCB(newQueueHead!.Value)!.PIDQueuePointer;
+                        if (newQueueHead is null)
+                        {
+                            newQueueTail = null;
+                        }
+                    }
+                    if (readyQueueTail is null)
+                    {
+                        readyQueueHead = readyQueueTail = PID;
+                    }
+                    else
+                    {
+                        var tailPCB = GetPCB(readyQueueTail.Value);
+                        tailPCB!.PIDQueuePointer = PID;
+                        readyQueueTail = PID;
+                    }
+                    pcb.status = newStatus;
+                    return true;
                 case ProgramStatus.Running:
-                    if (status != ProgramStatus.Ready && status != ProgramStatus.Waiting && status != ProgramStatus.Terminated)
+                    if (pcb.status != ProgramStatus.Ready)
                     {
-                        SetError("Invalid status transition from Running to " + status + " for program '" + pInfo.programName + "'.");
-                        return;
+                        SetError("Invalid attempt to set " + PID + " to 'Running' status from " + pcb.status);
+                        return false;
                     }
-                    break;
+                    readyQueueHead = GetPCB(readyQueueHead!.Value)!.PIDQueuePointer;
+                    if (readyQueueHead is null)
+                    {
+                        readyQueueTail = null;
+                    }
+                    else
+                    {
+                        var headPCB = GetPCB(readyQueueHead.Value);
+                        headPCB!.PIDQueuePointer = null;
+                        readyQueueTail = PID;
+                    }
+                        pcb.status = newStatus;
+                    return true;
                 case ProgramStatus.Waiting:
-                    if (status != ProgramStatus.Ready)
+                    if (pcb.status != ProgramStatus.Running)
                     {
-                        SetError("Invalid status transition from Waiting to " + status + " for program '" + pInfo.programName + "'.");
-                        return;
+                        SetError("Invalid attempt to set " + PID + " to 'Waiting' status from " + pcb.status);
+                        return false;
                     }
-                    break;
+                    if (waitingQueueTail is null)
+                    {
+                        waitingQueueHead = waitingQueueTail = PID;
+                    }
+                    else
+                    {
+                        var tailPCB = GetPCB(waitingQueueTail.Value);
+                        tailPCB!.PIDQueuePointer = PID;
+                        waitingQueueTail = PID;
+                    }
+                    pcb.status = newStatus;
+                    return true;
                 case ProgramStatus.Terminated:
-                    SetError("No valid transitions from Terminated for program '" + pInfo.programName + "'.");
-                    return;
+                    if (pcb.status != ProgramStatus.Running)
+                    {
+                        SetError("Invalid attempt to set " + PID + " to 'Terminated' status from " + pcb.status);
+                        return false;
+                    }
+                    if (terminatedQueueTail is null)
+                    {
+                        terminatedQueueHead = terminatedQueueTail = PID;
+                    }
+                    else
+                    {
+                        var tailPCB = GetPCB(terminatedQueueTail.Value);
+                        tailPCB!.PIDQueuePointer = PID;
+                        terminatedQueueTail = PID;
+                    }
+                    pcb.status = newStatus;
+                    return true;
+                default:
+                    SetError("Invalid status " + newStatus + " for program " + PID);
+                    return false;
             }
-
-            pInfo.status = status;
-            programDirectory[pInfo.programName] = pInfo;
         }
 
         public void CoreDump(bool verbose)
         {
-            foreach (var program in programDirectory.Keys)
+            foreach (var PID in processTable.Keys)
             {
-                CoreDump(program, verbose);
+                CoreDump(PID, verbose);
                 Console.WriteLine();
             }
         }
 
-        public void CoreDump(string programName, bool verbose)
+        public void CoreDump(int PID, bool verbose)
         {
-            var pInfo = GetProgram(programName);
-            if (pInfo.status == ProgramStatus.None)
+            var pcb = GetPCB(PID);
+            if (pcb is null)
             {
-                Console.WriteLine("No core dump available for program: " + programName);
+                Console.WriteLine("No core dump available for program: " + PID);
                 return;
             }
 
-            if (verbose)             
-            {
-                Console.WriteLine("Core Dump for Program: " + pInfo.programName);
-                Console.WriteLine("Program Size: " + pInfo.bSize);
-                Console.WriteLine("Program PC: " + pInfo.PC);
-                Console.WriteLine("Program Loader Address: " + pInfo.loaderAddress);
-            }
+            VerboseLog("Core Dump for Program: " + PID, verbose);
 
-            for (int i = pInfo.loaderAddress + 1; i < pInfo.loaderAddress + pInfo.bSize; i++)
+            for (int i = pcb!.lowerMemoryLimit; i <= pcb.upperMemoryLimit; i++)
             {
                 Console.WriteLine(i + " " + GetMemory(i));
             }
@@ -193,6 +214,12 @@ namespace VM
             {
                 Console.WriteLine(errors[i]);
             }
+        }
+
+        private void VerboseLog(string message, bool verbose)
+        {
+            if (verbose)
+                Console.WriteLine(message);
         }
     }
 }
