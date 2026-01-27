@@ -1,5 +1,4 @@
-﻿using System;
-using System.Net.NetworkInformation;
+﻿using System.Reflection.Metadata.Ecma335;
 
 namespace VM
 {
@@ -48,7 +47,7 @@ namespace VM
 
         public PCB RegisterProgram(int bSize, int PC, int loaderAddress,bool verbose)
         {
-            var pcb = new PCB(PIDCounter++, bSize, PC, loaderAddress);
+            var pcb = new PCB(PIDCounter++, bSize, PC, loaderAddress, verbose);
             if (newQueueTail is null)
             {
                 newQueueHead = newQueueTail = pcb.PID;
@@ -62,6 +61,8 @@ namespace VM
             processTable[pcb.PID] = pcb;
             return pcb;
         }
+
+        public int? ReadyQueueHead() => readyQueueHead;
 
         public bool SetProgramStatus(int PID, ProgramStatus newStatus)
         {

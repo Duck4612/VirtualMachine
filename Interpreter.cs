@@ -1,6 +1,4 @@
-﻿using System.Security.Cryptography;
-
-namespace VM
+﻿namespace VM
 {
     public class Interpreter
     {
@@ -49,8 +47,6 @@ namespace VM
                 VerboseLog("Program " + PID + " has terminated.");
             }
         }
-
-
 
         private bool Interpret(INSTR Byte, int PC)
         {
@@ -106,7 +102,13 @@ namespace VM
                 case INSTR.BGT:
                     if (cpu.GetRegister(Reg.Z) > 0)
                     {
-                        cpu.SetRegister(Reg.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                        value = BitConverter.ToInt32([
+                            memory.GetMemory(PC + 1),
+                            memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4)
+                        ], 0);
+                        cpu.SetRegister(Reg.PC, value - 6);
                     }
                     break;
                 case INSTR.BLT:
