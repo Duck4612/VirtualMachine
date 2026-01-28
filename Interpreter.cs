@@ -89,7 +89,7 @@
 
             pInfo.status = MainMemory.ProgramStatus.Running;
 
-            for (cpu.SetRegister(CPU.REG_ID.PC, pInfo.PC + pInfo.loaderAddress); cpu.GetRegister(CPU.REG_ID.PC) < pInfo.bSize + pInfo.loaderAddress; cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(CPU.REG_ID.PC)+6))
+            for (cpu.SetRegister(CPU.REG_ID.PC, pInfo.PC + pInfo.loaderAddress); cpu.GetRegister(CPU.REG_ID.PC) < pInfo.bSize + pInfo.loaderAddress; cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(CPU.REG_ID.PC) + 6))
             {
                 var PC = cpu.GetRegister(CPU.REG_ID.PC);
                 var Byte = (INSTR)memory.GetMemory(cpu.GetRegister(CPU.REG_ID.PC));
@@ -99,12 +99,12 @@
                     case INSTR.ADR:
                         var register = memory.GetMemory(cpu.GetRegister(CPU.REG_ID.PC) + 1);
                         var value = BitConverter.ToInt32([
-                            memory.GetMemory(PC + 2),
+                                memory.GetMemory(PC + 2),
                             memory.GetMemory(PC + 3),
                             memory.GetMemory(PC + 4),
                             memory.GetMemory(PC + 5)
                         ], 0);
-                        cpu.SetRegister(register, value); 
+                        cpu.SetRegister(register, value); //value must be + loaderAddress
                         break;
                     case INSTR.MOV:
                         register = memory.GetMemory(PC + 1);
@@ -113,58 +113,92 @@
                         break;
                     case INSTR.STR:
                         var location = cpu.GetRegister(memory.GetMemory(PC + 2));
-                        value = cpu.GetRegister(memory.GetMemory(PC + 1));
-                        memory.SetMemory(location, (byte)value);
+                        byte[] values = BitConverter.GetBytes(cpu.GetRegister(memory.GetMemory(PC + 1)));
+                        memory.SetMemory(location, values[0]);
+                        memory.SetMemory(location + 1, values[1]);
+                        memory.SetMemory(location + 2, values[2]);
+                        memory.SetMemory(location + 3, values[3]);
                         break;
                     case INSTR.STRB:
                         location = cpu.GetRegister(memory.GetMemory(PC + 2));
-                        value = (byte)cpu.GetRegister(memory.GetMemory(PC + 1)) & 0xFF;
-                        memory.SetMemory(location, (byte)value);
+                        values = BitConverter.GetBytes(cpu.GetRegister(memory.GetMemory(PC + 1)));
+                        memory.SetMemory(location, values[0]);
                         break;
                     case INSTR.LDR:
                         register = memory.GetMemory(PC + 1);
-                        value = memory.GetMemory(cpu.GetRegister(memory.GetMemory(PC + 2)));
+                        var register2 = cpu.GetRegister(memory.GetMemory(PC + 2));
+                        value = BitConverter.ToInt32([
+                                memory.GetMemory(register2),
+                            memory.GetMemory(register2+ 1),
+                            memory.GetMemory(register2+ 2),
+                            memory.GetMemory(register2+ 3)
+                        ], 0);
                         cpu.SetRegister(register, value);
                         break;
                     case INSTR.LDRB:
                         register = memory.GetMemory(PC + 1);
-                        value = (byte)memory.GetMemory(cpu.GetRegister(memory.GetMemory(PC + 2)));
+                        register2 = cpu.GetRegister(memory.GetMemory(PC + 2));
+                        value = memory.GetMemory(register2);
                         cpu.SetRegister(register, value);
                         break;
                     case INSTR.BX:
                         cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
                         break;
                     case INSTR.B:
-                        cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                        value = BitConverter.ToInt32([
+                                memory.GetMemory(PC + 1),
+                            memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4)
+                            ], 0);
+                        cpu.SetRegister(CPU.REG_ID.PC, value - 6); //value must be + loaderAddress 
                         break;
                     case INSTR.BNE:
                         if (cpu.GetRegister(CPU.REG_ID.Z) != 0)
                         {
-                            cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                            value = BitConverter.ToInt32([
+                                memory.GetMemory(PC + 1),
+                            memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4)
+                            ], 0);
+                            cpu.SetRegister(CPU.REG_ID.PC, value - 6); //value must be + loaderAddress 
                         }
                         break;
                     case INSTR.BGT:
                         if (cpu.GetRegister(CPU.REG_ID.Z) > 0)
                         {
                             value = BitConverter.ToInt32([
-                            memory.GetMemory(PC + 1),
+                                memory.GetMemory(PC + 1),
                             memory.GetMemory(PC + 2),
                             memory.GetMemory(PC + 3),
                             memory.GetMemory(PC + 4)
-                            ], 0) + pInfo.loaderAddress - 6;
-                            cpu.SetRegister(CPU.REG_ID.PC, value);
+                            ], 0);
+                            cpu.SetRegister(CPU.REG_ID.PC, value - 6); //value must be + loaderAddress
                         }
                         break;
                     case INSTR.BLT:
                         if (cpu.GetRegister(CPU.REG_ID.Z) < 0)
                         {
-                            cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                            value = BitConverter.ToInt32([
+                                memory.GetMemory(PC + 1),
+                            memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4)
+                            ], 0);
+                            cpu.SetRegister(CPU.REG_ID.PC, value - 6); //value must be + loaderAddress
                         }
                         break;
                     case INSTR.BEQ:
                         if (cpu.GetRegister(CPU.REG_ID.Z) == 0)
                         {
-                            cpu.SetRegister(CPU.REG_ID.PC, cpu.GetRegister(memory.GetMemory(PC + 1)) - 6);
+                            value = BitConverter.ToInt32([
+                                memory.GetMemory(PC + 1),
+                            memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4)
+                            ], 0);
+                            cpu.SetRegister(CPU.REG_ID.PC, value - 6); //value must be + loaderAddress
                         }
                         break;
                     case INSTR.CMP:
@@ -191,7 +225,7 @@
                     case INSTR.SUB:
                         register = memory.GetMemory(PC + 1);
                         value = cpu.GetRegister(memory.GetMemory(PC + 2)) - cpu.GetRegister(memory.GetMemory(PC + 3));
-                        cpu.SetRegister(register, value); 
+                        cpu.SetRegister(register, value);
                         break;
                     case INSTR.MUL:
                         register = memory.GetMemory(PC + 1);
@@ -210,16 +244,13 @@
                         switch (Interrupt)
                         {
                             case INTRPT.INT0:
-                                var message = Console.ReadLine();
-                                VerboseLog(message!);
+                                Console.ReadLine();
                                 break;
                             case INTRPT.INT1:
                                 Console.WriteLine("The result of register 1 is {0}", cpu.GetRegister(CPU.REG_ID.R1));
                                 break;
                             case INTRPT.INT10:
-                                Console.WriteLine("Halt instruction received, terminating program");
-                                cpu.ModeBit = 1; //switch back to user mode
-                                return;
+                                return; //terminate program
                             default:
                                 Console.WriteLine("Loading unknown interrupt: {0}", Interrupt);
                                 break;
@@ -230,7 +261,13 @@
 
                     case INSTR.BL:
                         cpu.SetRegister(CPU.REG_ID.R5, PC + 6); //store return address in R11
-                        cpu.SetRegister(CPU.REG_ID.PC, memory.GetMemory(PC + 1) - 6);
+                        value = BitConverter.ToInt32([
+                                memory.GetMemory(PC + 1),
+                            memory.GetMemory(PC + 2),
+                            memory.GetMemory(PC + 3),
+                            memory.GetMemory(PC + 4)
+                            ], 0);
+                        cpu.SetRegister(CPU.REG_ID.PC, value - 6); //value must be + loaderAddress 
                         break;
                     case INSTR.MVI:
                         register = memory.GetMemory(cpu.GetRegister(CPU.REG_ID.PC) + 1);
@@ -246,8 +283,8 @@
                         VerboseLog("Loading unknown instruction: {0}" + Byte);
                         break;
                 }
+                Console.WriteLine("Executed");
             }
-            Console.WriteLine("Executed");
         }
 
         private void VerboseLog(string message)
