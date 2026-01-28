@@ -151,7 +151,7 @@
                             memory.GetMemory(PC + 2),
                             memory.GetMemory(PC + 3),
                             memory.GetMemory(PC + 4)
-                            ], 0) - 6;
+                            ], 0) + pInfo.loaderAddress - 6;
                             cpu.SetRegister(CPU.REG_ID.PC, value);
                         }
                         break;

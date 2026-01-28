@@ -86,7 +86,8 @@ namespace VM
 
             if (pInfo.loaderAddress + pInfo.bSize > memory.MemorySize())
             {
-                var message = "Loader Address (" + pInfo.loaderAddress + ") exceeds memory bounds (" + memory.MemorySize() + ") for " + pInfo.programName;
+                int upperBound = pInfo.loaderAddress + pInfo.bSize;
+                var message = "Load attempt bounds (" + pInfo.loaderAddress + " " + upperBound + ") exceeds memory bounds (" + memory.MemorySize() + ") for " + pInfo.programName;
                 memory.SetError(message);
                 VerboseLog(message);
                 return false;
