@@ -10,3 +10,4 @@ MVI R3 256
 
 ; Subtract R3 from R2, store result in R1
 SUB R1 R2 R3
+SWI 0			;Halt

@@ -1,148 +1,163 @@
-﻿using System;
+﻿
+using System.Diagnostics;
 
-namespace VM
+public class MYVM(Kernel kernel) : IShell
 {
-    public class MYVM(MainMemory memory, Loader loader, Interpreter interpreter) : IShell
+    private readonly Kernel kernel = kernel;
+
+    public string shellPrompt => "MYVM> ";
+    private const string osxUsage = "OSX Usage: osx <program.asm> <loaderAddress>";
+    private const string loadUsage = "Load Usage: load [-v] <program.osx>\nUse -v for verbose output.";
+    private const string executeUsage = "Execute Usage: execute [-v] <program.osx>\nUse -v for verbose output.";
+    private const string coredumpUsage = "Coredump Usage: coredump [-v] <program.osx>\nUse -v for verbose output.";
+    private const string errordumpUsage = "Errordump Usage: errordump [-v] [<program.osx>]\nUse -v for verbose output. Dumps the entire error log if no program is specified.";
+    private const string helpUsage = "For a help or a list of commands use 'help'";
+    private const string quitUsage = "quit : Quit the virtual machine.";
+
+    public void Run()
     {
-        private readonly MainMemory memory = memory;
-        private readonly Loader loader = loader;
-        private readonly Interpreter interpreter = interpreter;
-        private bool verbose;
-
-        public string shellPrompt => "MYVM> ";
-
-        public void Run()
+        while (true)
         {
-            while (true)
-            {
-                Console.Write(shellPrompt);
+            Console.Write(shellPrompt);
 
-                string? input = Console.ReadLine();
-                if (input is null)
-                    break;
+            string? input = Console.ReadLine();
+            if (input is null)
+                break;
 
-                if (string.IsNullOrWhiteSpace(input))
-                    continue;
+            if (string.IsNullOrWhiteSpace(input))
+                continue;
 
-                string[] command = input.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                CommandInterpreter(command);
-            }
-        }
-
-        public void CommandInterpreter(string[] command)
-        {
-            switch (command[0].ToLower())
-            {
-                case "vm":
-                    var vm = new VM(memory, loader, interpreter);
-                    vm.Run();
-                    return;
-                case "myvm":
-                    var myvm = new MYVM(memory, loader, interpreter);
-                    myvm.Run();
-                    return;
-
-                case "load":
-                    if (command.Length < 2 || command.Length > 3)
-                    {
-                        Console.WriteLine("Usage: load [-v] <program.osx>");
-                        return;
-                    }
-                    if (command[1].ToLower() == "-v")
-                    {
-                        if (command.Length < 3)
-                        {
-                            Console.WriteLine("Usage: load [-v] <program.osx>");
-                            return;
-                        }
-                        verbose = true;
-                        loader.AddFileToLoad(command[2], verbose);
-                    }
-                    else
-                    {
-                        verbose = false;
-                        loader.AddFileToLoad(command[1], verbose);
-                    }
-                    break;
-                case "run":
-                    if (command.Length < 2 || command.Length > 3)
-                    {
-                        Console.WriteLine("Usage: run [-v] <program.osx>");
-                        return;
-                    }
-                    if (command[1].ToLower() == "-v")
-                    {
-                        if (command.Length < 3)
-                        {
-                            Console.WriteLine("Usage: run [-v] <program.osx>");
-                            return;
-                        }
-                        verbose = true;
-                        interpreter.Execute(memory.PIDFromName(command[2]), verbose);
-                    }
-                    else
-                    {
-                        verbose = false;
-                        interpreter.Execute(memory.PIDFromName(command[1]), verbose);
-                    }
-                    break;
-                case "coredump":
-                    if (command.Length < 2 || command.Length > 3)
-                    {
-                        Console.WriteLine("Usage: coredump [-v] <program.osx>");
-                        return;
-                    }
-                    if (command[1].ToLower() == "-v")
-                    {
-                        verbose = true;
-                        memory.CoreDump(memory.PIDFromName(command[2]), verbose);
-                    }
-                    else
-                    {
-                        verbose = false;
-                        memory.CoreDump(memory.PIDFromName(command[1]), verbose);
-                    }
-                    break;
-                case "errordump":
-                    if (command.Length < 2 || command.Length > 3)
-                    {
-                        Console.WriteLine("Usage: errordump [-v] <program.osx>");
-                        return;
-                    }
-                    if (command[1].ToLower() == "-v")
-                    {
-                        verbose = true;
-                        memory.ErrorDump(command[2], verbose);
-                    }
-                    else
-                    {
-                        verbose = false;
-                        memory.ErrorDump(command[1], verbose);
-                    }
-                    break;
-                case "quit":
-                    Environment.Exit(0);
-                    break;
-                case "help":
-                    Help();
-                    break;
-                default:
-                    Console.WriteLine("Unknown VM command: {0}", command[0]);
-                    Console.WriteLine("For a help or a list of commands use 'help'");
-                    break;
-            }
-        }
-
-        private void Help()
-        {
-            Console.WriteLine("MYVM Shell Help:");
-            Console.WriteLine("load [-v] <program.osx>  : Load an osx file into memory. Use -v for verbose output.");
-            Console.WriteLine("run [-v] <program.osx> : Run a program from memory. Use -v for verbose output.");
-            Console.WriteLine("coredump [-v] <program.osx> : Dump the contents of memory to a file. Use -v for verbose output.");
-            Console.WriteLine("errordump [-v] <program.osx>    : Dump the error log related to a program. Use -v for verbose output. Dumps the entire error log if no program is specified.");
-            Console.WriteLine("exit                : Exit the current shell (return to VM shell).");
-            Console.WriteLine("quit               : Quit the virtual machine.");
-            Console.WriteLine("help                : Display this help message.");
+            string[] command = input.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            CommandInterpreter(command);
         }
     }
+
+    public void CommandInterpreter(string[] command)
+    {
+        switch (command[0].ToLower())
+        {
+            case "vm":
+                var vm = new VM(kernel);
+                vm.Run();
+                return;
+            case "myvm":
+                var myvm = new MYVM(kernel);
+                myvm.Run();
+                return;
+            case "osx":
+                Assemble(command);
+                break;
+            case "load":
+                Load(command);
+                break;
+            case "execute":
+                Execute(command);
+                break;
+            case "coredump":
+                Coredump(command);
+                break;
+            case "errordump":
+                Errordump(command);
+                break;
+            case "quit":
+                Environment.Exit(0);
+                break;
+            case "help":
+                Help();
+                break;
+            default:
+                Console.WriteLine("Unknown MYVM command: {0}", command[0]);
+                Console.WriteLine();
+                break;
+        }
+    }
+
+    private void Help()
+    {
+        Console.WriteLine("MYVM Shell Help:");
+        Console.WriteLine(loadUsage);
+        Console.WriteLine(executeUsage);
+        Console.WriteLine(osxUsage);
+        Console.WriteLine(coredumpUsage);
+        Console.WriteLine(errordumpUsage);
+        Console.WriteLine(quitUsage);
+        Console.WriteLine(helpUsage);
+    }
+
+    private void Load(string[] command)
+    {
+        if (command.Length < 2 || command.Length > 3)
+        {
+            Console.WriteLine(loadUsage);
+            return;
+        }
+
+        string path = command[1];
+
+        //kernel.AdmitProgramToJobQueue(path);
+    }
+
+    private void Execute(string[] command)
+    {
+        if (command.Length < 3 || command.Length % 2 == 0)
+        {
+            Console.WriteLine(executeUsage);
+            return;
+        }
+
+        var programs = new List<(string path, int arrival)>();
+
+        for (int i = 1; i < command.Length; i += 2)
+        {
+            if (!int.TryParse(command[i + 1], out int arrival))
+            {
+                Console.WriteLine("Invalid arrival time: " + command[i + 1]);
+                return;
+            }
+
+            programs.Add((command[i], arrival));
+        }
+
+        kernel.SubmitPrograms(programs);
+    }
+
+    private void Assemble(string[] command)
+    {
+        if (command.Length != 3)
+        {
+            Console.WriteLine(osxUsage);
+            return;
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = "osx.exe", // or full path
+            Arguments = $"{command[1]} {command[2]}",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+
+        using var proc = Process.Start(psi);
+        proc!.WaitForExit();
+
+        Console.WriteLine(proc.StandardOutput.ReadToEnd());
+
+        if (proc.ExitCode != 0)
+            Console.WriteLine(proc.StandardError.ReadToEnd());
+    }
+
+    private void Coredump(string[] command)
+    {
+        string? program = command.FirstOrDefault(c => c.EndsWith(".osx"));
+        //kernel.CoreDump(program);
+    }
+
+    private void Errordump(string[] command)
+    {
+        string? program = command.FirstOrDefault(c => c.EndsWith(".osx"));
+        //kernel.ErrorDump(program);
+    }
+
 }
+

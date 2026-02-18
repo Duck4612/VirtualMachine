@@ -10,3 +10,4 @@ MVI R3 256
 
 ; Multiply R2 and R3, store result in R1
 MUL R1 R2 R3
+SWI 0			;Halt

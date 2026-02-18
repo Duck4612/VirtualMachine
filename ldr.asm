@@ -17,3 +17,4 @@ STR R1 [R2]
 
 ; Load the word from memory[R2] into R3
 LDR R3 [R2]
+SWI 0			;Halt

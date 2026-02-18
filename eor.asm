@@ -10,3 +10,4 @@ MVI R3 170
 
 ; Perform EOR operation on R2 and R3, result stored in R1 register
 EOR R1 R2 R3
+SWI 0			;Halt

@@ -1,6 +1,4 @@
-﻿using System;
-
-public enum ProcessKind
+﻿public enum ProcessKind
 {
     User,
     KernelLoader

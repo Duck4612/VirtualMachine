@@ -1,56 +1,41 @@
-﻿using System;
-
-namespace VM
-{
-    public class CPU(MainMemory memory)
+﻿public class CPU
+{        
+    public CPU(MainMemory memory)
     {
-        static string[] REG_NAME = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC" };
+        this.memory = memory;
+        interpreter = new Interpreter(this, memory.Read, memory.Write);
+    }
 
-        private int[] Registers = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    private Registers Registers = new();
+    public int ModeBit { get; set; } = 1; //1 = user mode, 0 = kernel mode
+    
+    public readonly MainMemory memory;
+    public readonly Interpreter interpreter;
+    public void VerboseLog(string message) => System.Console.WriteLine("CPU: " + message);
+    public void EnterKernelMode() => ModeBit = 0;
+    public void EnterUserMode() => ModeBit = 1;
 
-        public int ModeBit { get; set; } = 1; //1 = user mode, 0 = kernel mode
-        private int loadedPID = -1;
-        private readonly MainMemory memory = memory;
+    public void SetRegister(int regID, int value) => Registers.reg[regID] = value;
+       
+    public int GetRegister(int regID) => Registers.reg[regID];
 
-        public void SetRegister(int regID, int value) => Registers[regID] = value;
-        
-        public void SetRegister(Reg regID, int value) => Registers[(int)regID] = value;
-        
-        public int GetRegister(int regID) => Registers[regID];
-        
-        public int GetRegister(Reg regID) => Registers[(int)regID];
+    public void IncrementPC(int value) => Registers.reg[(int)Reg.PC] += value;
 
-        public void IncrementPC(int value) => Registers[(int)Reg.PC] += value;
+    public ExecutionResult Execute()
+    {
+        ExecutionResult result = interpreter.Interpret();
 
-        public void LoadRegistersFromPCB(PCB pcb)
-        {
-            if (loadedPID == pcb.PID)
-                return;
+        IncrementPC(6);
+        return result;
+    }
 
-            //SaveRegistersToPCB(memory.GetPCB(loadedPID)!);
-            loadedPID = pcb.PID;
+    public void LoadContex(Registers newRegisters)
+    {
+        Registers = newRegisters;
+    }
 
-            for (int i = 0; i < Registers.Length; i++)
-            {
-                Registers[i] = pcb.registers[i];
-            }
-        }
-
-        public void SaveRegistersToPCB(PCB pcb)
-        {
-            for (int i = 0; i < Registers.Length; i++)
-            {
-                pcb.registers[i] = Registers[i];
-            }
-        }
-
-        public void PrintRegisters()
-        {
-            Console.WriteLine("CPU Registers:");
-            for (int i = 0; i < Registers.Length; i++)
-            {
-                Console.WriteLine($"{REG_NAME[i]}: {Registers[i]}");
-            }
-        }
+    public Registers SaveContex()
+    {
+        return Registers;
     }
 }

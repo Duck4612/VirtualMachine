@@ -10,3 +10,4 @@ MVI R3 15
 
 ; Perform ORR operation on R2 and R3, result stored in R1 register
 ORR R1 R2 R3	
+SWI 0			;Halt

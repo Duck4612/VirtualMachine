@@ -1,10 +1,8 @@
 MVI R1 11
 MVI R2 1
-
-
-LOOP SWI 1 ;print R1
-
-SUB R1 R1 R2
+LOOP SUB R1 R1 R2
+SWI 1 ;print R1
 CMP R1 R2
 BGT LOOP
 SWI 10
+SWI 0			;Halt

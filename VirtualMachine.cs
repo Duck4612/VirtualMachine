@@ -1,27 +1,32 @@
-﻿namespace VM
+﻿public class VirtualMachine
 {
-    public class VirtualMachine
+    public VirtualMachine()
     {
-        public VirtualMachine()
+        Memory = new MainMemory();
+        Cpu = new CPU[1];
+        
+        for (int i = 0; i < Cpu.Length; i++)
         {
-            Memory = new MainMemory();
-            Cpu = new CPU(Memory);
-            Loader = new Loader(Memory);
-            var pcb = Memory.RegisterProgram(1, 0, 0, false);
-            Memory.SetProgramStatus(pcb.PID, ProgramStatus.Ready);
-            Interpreter = new Interpreter(Cpu, Memory);
-            Shell = new VM(Memory, Loader, Interpreter);
+            Cpu[i] = new CPU(Memory);
         }
 
-        public CPU Cpu { get; }
-        public MainMemory Memory { get; }
-        public Loader Loader { get; }
-        public Interpreter Interpreter { get; }
-        public IShell Shell { get; set; }
+        SystemClock = new SystemClock();
+        kernel = new Kernel(Memory, Cpu, SystemClock);
+        Shell = new VM(kernel);
+    }
 
-        public void Initialize()
-        {
-            Shell.Run();
-        }
+    public CPU[] Cpu { get; }
+    public MainMemory Memory { get; }
+    public SystemClock SystemClock { get; set; }
+    public Kernel kernel { get; set; }
+    public IShell Shell { get; set; }
+
+    public void Initialize()
+    {
+        Console.WriteLine("VM starting...");
+        SystemClock.Start();
+        Console.WriteLine("System clock started.");
+        Shell.Run();
     }
 }
+

@@ -1,6 +1,4 @@
-﻿using System;
-
-public enum ProgramStatus
+﻿public enum ProgramStatus
 {
     New,
     Ready,

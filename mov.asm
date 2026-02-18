@@ -7,3 +7,4 @@ MVI R2 1024
 
 ; Move R2 to R1
 MOV R1 R2
+SWI 0			;Halt

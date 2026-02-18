@@ -16,3 +16,4 @@ MVI R3 999
 
 ; Branch target - execution continues here
 TARGET MVI R4 100
+SWI 0			;Halt

@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "VM": {
+      "commandName": "Project",
+      "workingDirectory": "C:\\Users\\James\\CS\\6510\\VM"
+    }
+  }
+}

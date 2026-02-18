@@ -1,38 +1,27 @@
-﻿namespace VM
+﻿public class SystemClock
 {
-    public class SystemClock
+    private bool running = false;
+    public int TickCount { get; set; } = 0;
+
+    public event Action<int>? TickOccurred;
+
+    public void Start(int tickIntervalMs = 100)
     {
-        private readonly Scheduler scheduler;
-        private bool running = false;
-        private int tickCount = 0;
+        running = true;
 
-        public SystemClock(Scheduler scheduler)
+        new Thread(() =>
         {
-            this.scheduler = scheduler;
-        }
-
-        public void Start(int maxTicks = -1)
-        {
-            running = true;
-
             while (running)
             {
-                Tick();
-                tickCount++;
-
-                if (maxTicks > 0 && tickCount >= maxTicks)
-                    running = false;
+                Thread.Sleep(tickIntervalMs);
+                TickOccurred?.Invoke(++TickCount);
             }
-        }
+        })
+        { IsBackground = true }.Start();
+    }
 
-        private void Tick()
-        {
-            scheduler.Tick();
-        }
-
-        public void Stop()
-        {
-            running = false;
-        }
+    public void Stop()
+    {
+        running = false;
     }
 }

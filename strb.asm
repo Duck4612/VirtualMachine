@@ -14,3 +14,4 @@ MVI R1 1073
 
 ; Store the 1st byte value in R1 into the address of R2
 STR R1 [R2]
+SWI 0			;Halt

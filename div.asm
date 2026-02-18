@@ -10,3 +10,4 @@ MVI R3 2
 
 ; Divide R2 by R3, store result in R1
 DIV R1 R2 R3
+SWI 0			;Halt

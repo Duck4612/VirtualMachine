@@ -1,12 +1,8 @@
-﻿using System;
-
-namespace VM
+﻿public interface IShell
 {
-    public interface IShell
-    {
-        string shellPrompt { get; }
+    string shellPrompt { get; }
 
-        void Run();
-        void CommandInterpreter(string[] command);
-    }
+    void Run();
+    void CommandInterpreter(string[] command);
 }
+

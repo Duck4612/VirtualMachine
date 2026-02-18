@@ -20,3 +20,4 @@ MVI R3 999
 
 ; Branch target - execution continues here
 NOTEQUAL MVI R4 200
+SWI 0			;Halt

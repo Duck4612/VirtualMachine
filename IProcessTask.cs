@@ -1,7 +1,4 @@
-﻿using System;
-
-public interface IProcessTask
+﻿public interface IProcessTask
 {
-    bool Step(int pid);
+    ProgramStatus Step(int pid);
 }
-

@@ -14,3 +14,4 @@ MVI R1 1072
 
 ; Store the value in R1 to the memory address in R2
 STR R1 [R2]
+SWI 0			;Halt

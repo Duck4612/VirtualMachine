@@ -1,0 +1,36 @@
+﻿public enum ErrorCode
+{
+    //Runtime faults
+    DivisionByZero,
+    SegmentationFault,           // memory access outside bounds
+    IllegalInstruction,          // unknown opcode
+    StackOverflow,
+    StackUnderflow,
+
+    //Memory errors
+    InvalidMemoryAccess,
+
+    //Loader Errors
+    InvalidLoaderAddress,
+    ProgramExceedsMemory,
+    MemoryOverlap,
+    InvalidProgramHeader,
+    InvalidFileFormat,
+    InvalidHeader,
+    InvalidLoadInfo,
+    FileNotFound,
+
+    //Process Errors
+    InvalidStateTransition,
+
+    //Trap Errors
+    InvalidTrap,
+    UnauthorizedTrap,
+    UnknownInterrupt,
+
+    //Kernel Errors
+    InvalidPID,
+    ProcessNotFound,
+    QueueCorruption,
+
+}

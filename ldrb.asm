@@ -17,3 +17,4 @@ STR R1 [R2]
 
 ; Load only the first byte from memory[R2] into R3
 LDRB R3 [R2]
+SWI 0			;Halt
