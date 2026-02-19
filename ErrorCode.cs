@@ -9,11 +9,13 @@
 
     //Memory errors
     InvalidMemoryAccess,
+    MemoryUnderflow,
+    MemoryOverflow,
+    InvalidMemoryRange,
+    MemoryOverlap,
+    ProtectedMemory,
 
     //Loader Errors
-    InvalidLoaderAddress,
-    ProgramExceedsMemory,
-    MemoryOverlap,
     InvalidProgramHeader,
     InvalidFileFormat,
     InvalidHeader,

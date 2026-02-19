@@ -6,13 +6,18 @@ public class MemoryManager
     private readonly MainMemory memory;
     private readonly int lowerMemoryBounds;
     private readonly int upperMemoryBounds;
+    private readonly List<(int lowerBound, int upperBound)> UsedMemoryRanges;
+    private readonly int childStartRange = 5000;
+    private readonly int childEndRange = 8000;
     public MemoryManager(Kernel kernel, MainMemory memory)
     {
         this.kernel = kernel;
         this.memory = memory;
         lowerMemoryBounds = 0;
         upperMemoryBounds = memory.MemorySize - 1;
-	}
+        UsedMemoryRanges = new();
+
+    }
     private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
     public void WriteToMemory(int address, byte value) => memory.Write(address, value);
     public byte ReadFromMemory(int address) => memory.Read(address);
@@ -33,26 +38,112 @@ public class MemoryManager
         return true;
     }
 
-    public bool AllocateMemory(int lowerBound, int upperBound)
+
+    public void FreeMemory(int lowerBound, int upperBound)
     {
-        if (UnderBounds(lowerBound) || OverBounds(upperBound) || lowerBound > upperBound)
+        UsedMemoryRanges.Remove((lowerBound, upperBound));
+    }
+
+    public bool AllocateMemory(int lowerBound, int upperBound, int PID = 0)
+    {
+        if (UnderBounds(lowerBound))
         {
+            LogError(ErrorCode.MemoryUnderflow, PID);
             return false;
         }
+
+        if (OverBounds(upperBound))
+        {
+            LogError(ErrorCode.MemoryOverflow, PID);
+            return false;
+        }
+
+        if (lowerBound > upperBound)
+        {
+            LogError(ErrorCode.InvalidMemoryRange, PID);
+            return false;
+        }
+
+        if (Overlaping(lowerBound, upperBound, childStartRange, childEndRange))
+        {
+            LogError(ErrorCode.ProtectedMemory, PID);
+            return false;
+        }
+
+        if (MemoryOverlap(lowerBound, upperBound))
+        {
+            LogError(ErrorCode.MemoryOverlap, PID);
+            return false;
+        }
+
+        UsedMemoryRanges.Add((lowerBound, upperBound));
         return true;
     }
 
     public bool MemoryOverlap(int lowerBound, int upperBound)
     {
-        foreach (var PCB in kernel.PCBList())
+        foreach (var range in UsedMemoryRanges)
         {
-            if (PCB == PCB.Null) continue;
-            if (lowerBound <= PCB.addressUpperBound && upperBound >= PCB.addressLowerBound)
+            if (Overlaping(lowerBound, upperBound, range.lowerBound, range.upperBound))
             {
                 return true;
             }
         }
         return false;
+    }
+
+    private bool Overlaping(int lower1, int upper1, int lower2, int upper2)
+    {
+        return (lower1 <= upper2 && lower2 <= upper1);
+    }
+
+    public bool AllocateMemoryForFork(PCB parent, out (int start, int end) bounds)
+    {
+        int size = parent.Size();
+        int start = ForkStartBounds(size);
+
+        if (start == -1)
+        {
+            bounds = (-1, -1);
+            return false;
+        }
+
+        int end = start + size - 1;
+
+        UsedMemoryRanges.Add((start, end));
+        bounds = (start, end);
+
+        return true;
+    }
+
+
+    private int ForkStartBounds(int size)
+    {
+        for (int i  = childStartRange; i < childEndRange; i++)
+        {
+            if (!MemoryOverlap(i, i + size))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+
+    public void CopyMemory((int start, int end) copyFrom, (int start, int end) copyTo)
+    {
+        if ((copyFrom.end - copyFrom.start) != (copyTo.end - copyTo.start))
+        {
+            LogError(ErrorCode.InvalidMemoryRange); //bounds must match in length
+            return;
+        }
+
+        for (int offset = 0; offset <= copyFrom.end - copyFrom.start; offset++)
+        {
+            byte value = ReadFromMemory(copyFrom.start + offset);
+            WriteToMemory(copyTo.start + offset, value);
+        }
+
     }
 
 }

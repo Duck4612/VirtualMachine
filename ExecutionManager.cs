@@ -81,7 +81,6 @@ public class ExecutionManager
                 continue; // No process loaded on this CPU
             }
 
-            kernel.VerboseLog("Executing PID " + loadedPCB[i].PID + " on CPU " + i);
             var result = cpu[i].Execute();
             HandleExecutionResult(i, result);
         }

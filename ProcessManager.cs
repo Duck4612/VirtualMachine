@@ -1,5 +1,10 @@
-﻿using System;
+﻿using Microsoft.Win32;
+using System;
+using System.Buffers;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 
 public class ProcessManager
@@ -39,8 +44,9 @@ public class ProcessManager
     private int PIDCounter = 1;
     private int AssignPID() => PIDCounter++;
 
-    private PCB CreatePCB(LoadInfo loadInfo) => new(AssignPID(), loadInfo.BSize, loadInfo.PC, loadInfo.LoaderAddress, loadInfo.FilePath);
-    private PCB CreatePCB(int bSize, int PC, int loaderAddress) => new(AssignPID(), bSize, PC, loaderAddress);
+    private PCB CreatePCB(LoadInfo loadInfo) => new(AssignPID(), loadInfo.BSize, loadInfo.PC, loadInfo.LoaderAddress, loadInfo.FilePath, loadInfo.Verbose);
+    private PCB ChildPCB(PCB parent, (int,int) addressBounds) => new(AssignPID(), parent, addressBounds);
+
     public PCB GetNextJob()
     {
         var nextJob = jobQueue.Pop();
@@ -65,6 +71,24 @@ public class ProcessManager
         processTable[PCB.PID] = PCB;
         jobQueue.Push(PCB);
     }
+
+    private void SetChildPCBPointers(PCB child)
+    {
+        var parent = child.Parent;
+        if (parent.FirstChild == PCB.Null)
+        {
+            parent.FirstChild = child;
+        }
+        else
+        {
+            var parentNextChild = parent.FirstChild;
+            while (parentNextChild.NextSibling != PCB.Null)
+            {
+                parentNextChild = parentNextChild.NextSibling;
+            }
+        }
+    }
+
     private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
 
     public void KillProcess(PCB PCB, ErrorCode? errorCode = null)
@@ -73,12 +97,16 @@ public class ProcessManager
         {
             LogError(errorCode.Value, PCB.PID);
         }
-        jobQueue.Remove(PCB);
-        readyQueue.Remove(PCB);
-        waitQueue.Remove(PCB);
+        Console.WriteLine(PCB.verbose);
+        if (PCB.verbose)
+        {
+            kernel.CoreDump(PCB);
+            kernel.ErrorDump(PCB);
+        }
+
+
         processTable.Remove(PCB.PID);
-        //clear memory
-        //log termination
+        kernel.FreeMemory(PCB.addressLowerBound, PCB.addressUpperBound);
     }
 
     public PCB PCBFromName(string programName)
@@ -91,7 +119,7 @@ public class ProcessManager
                 return PCB;
             }
         }
-        return PCB.Null; // Program name not found
+        return PCB.Null;
     }
 
     public void SetStatus(PCB PCB, ProgramStatus newStatus)
@@ -131,29 +159,127 @@ public class ProcessManager
         //log status change
     }
 
-    private int Fork(int parentPID, int cpuIndex)
+    public int Fork(PCB parent)
     {
-        var parent = GetPCB(parentPID);
-        if (parent.PID == -1)
+        if (parent == PCB.Null)
             return -1;
-        return -1;
-        // 1. Create child PCB (copy metadata + registers)
-        //var child = CreateChildPCB(parent);
 
-        // 2. Duplicate memory
-        //if (!DuplicateAddressSpace(parent, child))
-        //{
-        //    KillProcess(child.PID, ErrorCode.OutOfMemory);
-        //    return -1;
-        //}
+        if (!kernel.AllocateMemoryForFork(parent, out (int, int) childMemoryBounds))
+            return -1;
 
-        // 3. Fix fork return values
-        //SetForkReturnValues(parent, child, cpuIndex);
+        var child = ChildPCB(parent, childMemoryBounds);
+        if (child == PCB.Null) 
+            return -1;
 
-        // 4. Add child to scheduler structures
-        //processTable[child.PID] = child;
-        //readyQueue.Push(child);
+        kernel.CopyMemory(childMemoryBounds, (parent.addressLowerBound, parent.addressUpperBound));
 
-        //return child.PID;
+        SetForkReturnValues(parent, child);
+        SetChildPCBPointers(child);
+        processTable[child.PID] = child;
+        readyQueue.Push(child);
+        return child.PID;
     }
+
+    private void SetForkReturnValues(PCB parent, PCB child)
+    {
+        child.registers.reg[(int)Reg.Z] = 0;
+        parent.registers.reg[(int)Reg.Z] = child.PID;
+    }
+
+    public void Exit(PCB PCB, int exitCode)
+    {
+        PCB.ExitCode = exitCode;
+        PCB.status = ProgramStatus.Terminated;
+
+        var parent = PCB.Parent;
+
+        if (parent != PCB.Null)
+        {
+            if (parent.IsWaitingForChild)
+            {
+                parent.IsWaitingForChild = false;
+
+                // Return child's PID to parent
+                parent.registers.reg[(int)Reg.Z] = PCB.PID;
+
+                readyQueue.Push(parent);
+            }
+            else
+            {
+                PCB.IsZombie = true;
+                return; // do not free yet
+            }
+        }
+
+        ReapProcess(PCB);
+    }
+
+    private void ReapProcess(PCB PCB)
+    {
+        jobQueue.Remove(PCB);
+        readyQueue.Remove(PCB);
+        waitQueue.Remove(PCB);
+        kernel.FreeMemory(PCB.addressLowerBound, PCB.addressUpperBound);
+
+        RemoveFromParentChildList(PCB);
+
+        processTable.Remove(PCB.PID);
+    }
+
+    public int Wait(PCB parent)
+    {
+        if (parent == PCB.Null)
+            return -1;
+
+        var child = parent.FirstChild;
+
+        while (child != PCB.Null)
+        {
+            if (child.IsZombie)
+            {
+                int pid = child.PID;
+
+                ReapProcess(child);
+
+                return pid;
+            }
+
+            child = child.NextSibling;
+        }
+
+        // No zombie children
+        parent.IsWaitingForChild = true;
+        SetStatus(parent, ProgramStatus.Waiting);
+
+        return -1; // value not used since parent is blocked
+    }
+
+    private void RemoveFromParentChildList(PCB child)
+    {
+        var parent = child.Parent;
+
+        if (parent.FirstChild == child)
+        {
+            parent.FirstChild = child.NextSibling;
+        }
+        else
+        {
+            var current = parent.FirstChild;
+
+            while (current != PCB.Null)
+            {
+                if (current.NextSibling == child)
+                {
+                    current.NextSibling = child.NextSibling;
+                    break;
+                }
+                current = current.NextSibling;
+            }
+        }
+
+        child.Parent = PCB.Null;
+        child.NextSibling = PCB.Null;
+    }
+
+
 }

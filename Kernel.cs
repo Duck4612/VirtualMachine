@@ -40,7 +40,7 @@ public class Kernel
         memoryManager = new(this, memory);
         executionManager = new(this, scheduler, dispatcher, cpu);
         diagnosticsManager = new(this);
-        trapManager = new(this);
+        trapManager = new(this, (int cpuIndex, Reg reg) => cpu[cpuIndex].GetRegister((int)reg));
     }
 
     private bool verbose = false;
@@ -54,6 +54,7 @@ public class Kernel
         executionManager.Schedule(tickCount);
         executionManager.Dispatch();
         executionManager.Execute();
+        systemClock.IncrementTick();
     }
 
     public void EnableVerboseMode() => verbose = true;
@@ -67,9 +68,10 @@ public class Kernel
     //MemoryManager API
     public void WriteToMemory(int address, byte value) => memoryManager.WriteToMemory(address, value);
     public byte ReadFromMemory(int address) => memoryManager.ReadFromMemory(address);
-    public bool UnderMemoryBounds(int address) => memoryManager.UnderBounds(address);
-    public bool OverMemoryBounds(int address) => memoryManager.OverBounds(address);
-    public bool MemoryOverlap(int lowerBound, int upperBound) => memoryManager.MemoryOverlap(lowerBound, upperBound);
+    public bool AllocateMemory(int lowerBound, int upperBound) => memoryManager.AllocateMemory(lowerBound, upperBound);
+    public bool AllocateMemoryForFork(PCB parent, out (int, int) bounds) => memoryManager.AllocateMemoryForFork(parent, out bounds);
+    public void CopyMemory((int,int) copyFrom, (int,int) copyTo) => memoryManager.CopyMemory(copyFrom, copyTo);
+    public void FreeMemory(int lowerBound, int upperBound) => memoryManager.FreeMemory(lowerBound, upperBound);
 
     //SystemClock API
     public int TickCount() => systemClock.TickCount;
@@ -82,28 +84,26 @@ public class Kernel
     public void RegisterPCB(LoadInfo loadInfo) => processManager.RegisterPCB(loadInfo);
     public PCB GetNextJob() => processManager.GetNextJob();
     public PCB GetNextReady() => processManager.GetNextReady();
-    public PCB[] PCBList() => processManager.PCBList();
     public string PathFromPID(int PID) => processManager.GetProgramPath(PID);
     public void SetStatus(PCB PCB, ProgramStatus status) => processManager.SetStatus(PCB, status);
     public PCB PCBFromProgramName(string name) => processManager.PCBFromName(name);
-
-
+    public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
     public void TerminationTrapResult(int i, ExecutionResult result) => executionManager.HandleExecutionResult(i, result);
+    public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
+    
+
 
     //DiagnosticsManager API
     public void LogError(ErrorCode errorCode, int PID = 0) => diagnosticsManager.LogError(errorCode, PID);
     public void VerboseLog(string message) { if (verbose) diagnosticsManager.VerboseLog(message); }
+    public void PCBVerboseLog(PCB PCB, string message) { if (PCB.verbose) diagnosticsManager.VerboseLog(message); }
     public void PrintTime() => diagnosticsManager.PrintTime();
-    public void DebugLog() => diagnosticsManager.DebugLog();
-    public void CoreDump(string? program) => diagnosticsManager.CoreDump(program);
-    public void ErrorDump(string? program) => diagnosticsManager.ErrorDump(program);
+    public void CoreDump(PCB PCB) => diagnosticsManager.CoreDump(PCB);
+    public void ErrorDump(PCB PCB) => diagnosticsManager.ErrorDump(PCB);
+    public void ErrorDump() => diagnosticsManager.ErrorDump();
 
 
     //LoaderManager API
-    public void SubmitPrograms(List<(string path, int arrival)> programs) => loaderManager.SubmitPrograms(programs);
+    public void SubmitPrograms(List<(string path, int arrival, bool verbose)> programs) => loaderManager.SubmitPrograms(programs);
     public void LS() => loaderManager.LS();
-    public void LoadProgram(string path) => loaderManager.SubmitProgram(path);
-
-    
-
 }

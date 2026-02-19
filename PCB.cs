@@ -1,7 +1,11 @@
-﻿public class PCB //ProcessControlBlock
+﻿using System.Drawing;
+
+public class PCB //ProcessControlBlock
 {
     public static readonly PCB Null = new PCB();
-    public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "")
+
+    //main constructor
+    public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "", bool verbose = false)
     {
         this.PID = PID;
         status = ProgramStatus.New;
@@ -9,6 +13,7 @@
         addressUpperBound = loaderAddress + bSize - 1;
         registers = new Registers();
         this.path = path;
+        this.verbose = verbose;
         //These are 100% not correct
         //registers.reg[(int)Reg.SP] = addressUpperBound + 1; //stack grows downwards, so SP starts at upper limit + 1
         //registers.reg[(int)Reg.FP] = addressUpperBound + 1; //FP also starts at upper limit + 1
@@ -17,20 +22,41 @@
 
 
         registers.reg[(int)Reg.PC] = PC + loaderAddress;
+        this.verbose = verbose;
     }
+
+    public PCB(int PID, PCB parent, (int lower,int upper) addressBounds)
+    {
+        this.PID = PID;
+        status = ProgramStatus.New;
+        addressLowerBound = addressBounds.lower;
+        addressUpperBound = addressBounds.upper;
+
+        this.Parent = parent;
+        registers = new Registers(parent.registers);
+        path = parent.path;
+        verbose = parent.verbose;
+        accountingInfo = new PCBAccountingInfo(parent.accountingInfo);
+    }
+
+    public int PC() => registers.reg[(int)Reg.PC];
+    public int Size() => addressUpperBound - addressLowerBound + 1;
 
     public int PID; // 1 int
     public string path;
     public ProgramStatus status; // 1 int
-
-    public PCB PIDQueuePointer = Null; // 1 int
+    public bool verbose; // 1 bool
+    public PCB PIDQueuePointer = PCB.Null; // 1 int
     public int addressLowerBound;
     public int addressUpperBound; // 2 ints (maybe could be bytes?)
     public Registers registers; //R1, R2, R3, R4, R5, SP, FP, SL, Z, SB, PC 11 ints
+    public PCBAccountingInfo accountingInfo = new();
     public PCB Parent { get; set; } = PCB.Null;
     public PCB FirstChild { get; set; } = PCB.Null;
     public PCB NextSibling { get; set; } = PCB.Null;
-
+    public int ExitCode { get; set; }
+    public bool IsZombie { get; set; } = false;
+    public bool IsWaitingForChild { get; set; } = false;
 
     public override bool Equals(object? obj)
     {

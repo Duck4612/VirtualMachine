@@ -13,32 +13,12 @@ public class LoaderManager
     }
 
     private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
-    public void SubmitProgram(string path, int arrival = -1)
+    public void SubmitPrograms(List<(string path, int arrival, bool verbose)> programs) 
     {
-        arrivalQueue.Add(new ProgramArrival(path, arrival));
-    }
-    public void SubmitPrograms(List<(string path, int arrival)> programs) 
-    {
-        foreach (var program in programs)
+        foreach (var (path, arrival, verbose) in programs)
         {
-            arrivalQueue.Add(new ProgramArrival(program.path, program.arrival));
+            arrivalQueue.Add(new ProgramArrival(path, arrival, verbose));
         }
-    }
-
-    public void LoadJobQueue()
-    {
-        var nextPCB = kernel.GetNextJob();
-        if (nextPCB != PCB.Null)
-        {
-            kernel.VerboseLog("Loading " + nextPCB.path + " with PID " + nextPCB.PID);
-            var loadInfo = new LoadInfo(nextPCB.addressUpperBound - nextPCB.addressLowerBound + 1, nextPCB.registers.reg[(int)Reg.PC], nextPCB.addressLowerBound, kernel.processManager.processTable[nextPCB.PID].path);
-            loader.LoadProgram(loadInfo, kernel.WriteToMemory);
-            kernel.SetStatus(nextPCB, ProgramStatus.Ready);
-            LoadJobQueue();
-            return;
-        }
-
-        //kernel.VerboseLog("Finished loading jobs queue");
     }
 
     public void AdmitArrivals(int tickCount)
@@ -47,16 +27,15 @@ public class LoaderManager
         {
             if (arrivalQueue[i].ArrivalTime <= tickCount)
             {
-                AdmitProgramToJobQueue(arrivalQueue[i].Path);
+                AdmitProgramToJobQueue(arrivalQueue[i].Path, arrivalQueue[i].Verbose);
                 arrivalQueue.RemoveAt(i);
             }
         }
     }
 
-    private void AdmitProgramToJobQueue(string path)
+    private void AdmitProgramToJobQueue(string path, bool verbose)
     {
-        var loadResult = loader.ExtractHeader(path);
-
+        var loadResult = loader.ExtractHeader(path, verbose);
         if (ValidLoad(loadResult))
         {
             kernel.VerboseLog("Admitting " + path + " to job queue");
@@ -66,11 +45,15 @@ public class LoaderManager
 
     private bool ValidLoad(LoadResult loadResult)
     {
-        bool valid = loadResult.Success;
-
+        if (!loadResult.Success)
+        {
+            LogError(ErrorCode.InvalidLoadInfo);
+            return false;
+        }
         if (loadResult.Error != null)
         {
             LogError(loadResult.Error!.Value);
+            return false;
         }
 
         if (loadResult.Info == null)
@@ -82,25 +65,26 @@ public class LoaderManager
         var addressLowerBound = loadResult.Info.LoaderAddress;
         var addressUpperBound = loadResult.Info.LoaderAddress + loadResult.Info.BSize - 1;
 
-        if (kernel.UnderMemoryBounds(addressLowerBound))
+        if (!kernel.AllocateMemory(addressLowerBound, addressUpperBound))
         {
-            LogError(ErrorCode.InvalidLoaderAddress);
-            valid = false;
+            // The specific error is logged in AllocateMemory, so we don't need to log it again here.
+            return false;
         }
 
-        if (kernel.OverMemoryBounds(addressUpperBound))
-        {
-            LogError(ErrorCode.ProgramExceedsMemory);
-            valid = false;
-        }
+        return true;
+    }
 
-        if (kernel.MemoryOverlap(addressLowerBound, addressUpperBound))
+    public void LoadJobQueue()
+    {
+        var nextPCB = kernel.GetNextJob();
+        if (nextPCB != PCB.Null)
         {
-            LogError(ErrorCode.MemoryOverlap);
-            valid = false;
+            kernel.VerboseLog("Loading " + nextPCB.path + " with PID " + nextPCB.PID);
+            loader.LoadProgram(nextPCB, kernel.WriteToMemory);
+            kernel.SetStatus(nextPCB, ProgramStatus.Ready);
+            LoadJobQueue();
+            return;
         }
-
-        return valid;
     }
 
     public void LS()

@@ -6,11 +6,11 @@ public class VM(Kernel kernel) : IShell
     private readonly Kernel kernel = kernel;
 
 	public string shellPrompt => "VM> ";
-    private const string osxUsage = "OSX Usage: osx <program.asm> <loaderAddress>";
-    private const string loadUsage = "Load Usage: load [-v] <program.osx>\nUse -v for verbose output.";
-    private const string executeUsage = "Execute Usage: execute [-v] <program.osx>\nUse -v for verbose output.";
-    private const string coredumpUsage = "Coredump Usage: coredump [-v] <program.osx>\nUse -v for verbose output.";
-    private const string errordumpUsage = "Errordump Usage: errordump [-v] [<program.osx>]\nUse -v for verbose output. Dumps the entire error log if no program is specified.";
+    private const string osxUsage = "OSX Usage: osx <program1.asm> [loaderAddress 1] ... <programN.asm> [loaderAddress N]\nDefault loaderAddress is 0.";
+    private const string loadUsage = "Load Usage: load [-vb] <program.osx>\nUse -vb for verbose program output.";
+    private const string executeUsage = "Execute Usage: execute [-vb] <program1.osx> <arrival time 1> ... <programN.osx> <arrival time N>\nUse -vb for verbose program output.";
+    private const string errordumpUsage = "Errordump Usage: errordump";
+    private const string verboseUsage = "Use -v in any command to enable kernel verbose mode.";
     private const string helpUsage = "For a help or a list of commands use 'help'";
 
     private const string quitUsage = "Quit : Quit the virtual machine.";
@@ -64,9 +64,6 @@ public class VM(Kernel kernel) : IShell
             case "execute":
                 Execute(command);
                 break;
-            case "coredump":
-                Coredump(command);
-                break;
             case "errordump":
                 Errordump(command);
                 break;
@@ -78,9 +75,6 @@ public class VM(Kernel kernel) : IShell
                 break;
             case "time":
                 kernel.PrintTime();
-                break;
-            case "debug":
-                kernel.DebugLog();
                 break;
             case "help":
                 Help();
@@ -98,34 +92,50 @@ public class VM(Kernel kernel) : IShell
         Console.WriteLine(loadUsage);
         Console.WriteLine(executeUsage);
         Console.WriteLine(osxUsage);
-        Console.WriteLine(coredumpUsage);
         Console.WriteLine(errordumpUsage);
+        Console.WriteLine(verboseUsage);
         Console.WriteLine(quitUsage);
         Console.WriteLine(helpUsage);
     }
 
-    private void Load(string[] command)
+    private void Load(string[] command, bool verbose = false)
     {
+        if (command.Contains("-vb"))
+        {
+            Load([.. command.Where(c => c != "-vb")], verbose: true);
+            return;
+        }
+
         if (command.Length != 2)
         {
             Console.WriteLine(loadUsage);
             return;
         }
-
+        
         string path = command[1];
-
-        kernel.LoadProgram(path);
+        var program = new List<(string path, int arrival, bool verbose)>
+        {
+            (path, -1, verbose)
+        };
+        Console.WriteLine("load request with verbose: " + verbose);
+        kernel.SubmitPrograms(program);
     }
 
-    private void Execute(string[] command)
+    private void Execute(string[] command, bool verbose = false)
     {
+        if (command.Contains("-vb"))
+        {
+            Execute([.. command.Where(c => c != "-vb")], verbose: true);
+            return;
+        }
+
         if (command.Length < 3 || command.Length % 2 == 0)
         {
             Console.WriteLine(executeUsage);
             return;
         }
 
-        var programs = new List<(string path, int arrival)>();
+        var programs = new List<(string path, int arrival, bool verbose)>();
 
         for (int i = 1; i < command.Length; i += 2)
         {
@@ -135,58 +145,59 @@ public class VM(Kernel kernel) : IShell
                 return;
             }
 
-            programs.Add((command[i], arrival));
+            programs.Add((command[i], arrival, verbose));
         }
-
+        Console.WriteLine("execute request with verbose: " + verbose);
         kernel.SubmitPrograms(programs);
     }
 
     private void Assemble(string[] command)
     {
-        if (command.Length != 3)
+        if (command.Length == 1)
         {
             Console.WriteLine(osxUsage);
             return;
         }
 
-        var psi = new ProcessStartInfo
+        var asmFiles = new List<(string file, int loaderAddress)>();
+
+        for (int i = 1; i < command.Length; i++)
         {
-            FileName = "osx.exe", // or full path
-            Arguments = $"{command[1]} {command[2]}",
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-
-        using var proc = Process.Start(psi);
-        proc!.WaitForExit();
-
-        Console.WriteLine(proc.StandardOutput.ReadToEnd());
-
-        if (proc.ExitCode != 0)
-            Console.WriteLine(proc.StandardError.ReadToEnd());
-    }
-
-    private void Coredump(string[] command)
-    {
-        string? program = command.FirstOrDefault(c => c.EndsWith(".osx"));
-        if (program is null && command.Length > 1)
-        {
-            Console.WriteLine(coredumpUsage);
-            return;
+            string file = command[i];
+            int loaderAddress = 0;
+            if (i + 1 < command.Length && int.TryParse(command[i + 1], out loaderAddress))
+            {
+                i++; // Skip the loader address argument
+            }
+            asmFiles.Add((file, loaderAddress));
         }
-        kernel.CoreDump(program);
+
+        foreach (var asm in asmFiles)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "osx.exe", // or full path
+                Arguments = $"{asm.file} {asm.loaderAddress}",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using var proc = Process.Start(psi);
+            proc!.WaitForExit();
+            Console.WriteLine(proc.StandardOutput.ReadToEnd());
+            if (proc.ExitCode != 0)
+                Console.WriteLine(proc.StandardError.ReadToEnd());
+        }
     }
 
     private void Errordump(string[] command)
     {
-        string? program = command.FirstOrDefault(c => c.EndsWith(".osx"));
-        if (program is null && command.Length > 1)
+        if (command.Length > 1)
         {
             Console.WriteLine(errordumpUsage);
             return;
         }
-        kernel.ErrorDump(program);
+        kernel.ErrorDump();
     }
 
 }

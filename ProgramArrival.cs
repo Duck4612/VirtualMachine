@@ -1,4 +1,5 @@
 ﻿public record ProgramArrival(
     string Path,
-    int ArrivalTime
+    int ArrivalTime,
+    bool Verbose
 );

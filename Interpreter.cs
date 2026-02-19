@@ -1,8 +1,8 @@
 ﻿public class Interpreter(CPU cpu, Func<int, Byte> Read, Action<int, byte> Write)
 {
     private readonly CPU cpu = cpu;
-    private Func<int, Byte> Read = Read;
-    private Action<int, byte> Write = Write;
+    private readonly Func<int, Byte> Read = Read;
+    private readonly Action<int, byte> Write = Write;
     public const int InstructionSize = 6; //all instructions are 6 bytes long
 
     private int PC(int offset) => cpu.GetRegister((int)Reg.PC) + offset;
@@ -22,7 +22,6 @@
     public ExecutionResult Interpret()
     {
         var Byte = (INSTR)Read(PC(0)); //fetch
-        cpu.VerboseLog("Executing " + Byte + " at PC: " + cpu.GetRegister((int)Reg.PC));
         switch (Byte) //decode
         {
             case INSTR.ADR: //execute
@@ -81,7 +80,7 @@
         var register = Read(PC(1));
         var value = ToInt32(2);
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult MOV()
@@ -89,7 +88,7 @@
         var register = Read(PC(1));
         var value = cpu.GetRegister(Read(PC(2)));
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult STR()
@@ -101,7 +100,7 @@
         {
             Write(location + i, bytes[i]);
         }
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult STRB()
@@ -109,7 +108,7 @@
         var location = cpu.GetRegister(Read(PC(2)));
         var value = (byte)cpu.GetRegister(Read(PC(1)));
         Write(location, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult LDR()
@@ -118,7 +117,7 @@
         var r2 = cpu.GetRegister(Read(PC(2)));
         var value = ToInt32(r2, 0);
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult LDRB()
@@ -127,20 +126,20 @@
         var r2 = cpu.GetRegister(Read(PC(2)));
         var value = Read(r2);
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult BX()
     {
         cpu.SetRegister((int)Reg.PC, cpu.GetRegister(Read(PC(1))) - InstructionSize);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult B()
     {
         var value = ToInt32(1) - InstructionSize;
         cpu.SetRegister((int)Reg.PC, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult BNE()
@@ -149,7 +148,7 @@
         {
             return B();
         }
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult BGT()
@@ -158,7 +157,7 @@
         {
             return B();
         }
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult BLT()
@@ -167,7 +166,7 @@
         {
             return B();
         }
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult BEQ()
@@ -176,7 +175,7 @@
         {
             return B();
         }
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult CMP()
@@ -186,7 +185,7 @@
         var r3 = cpu.GetRegister(Read(PC(2)));
         var value = r2 - r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult AND()
@@ -196,7 +195,7 @@
         var r3 = cpu.GetRegister(Read(PC(2)));
         var value = r2 & r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult ORR()
@@ -206,7 +205,7 @@
         var r3 = cpu.GetRegister(Read(PC(2)));
         var value = r2 | r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult EOR()
@@ -216,7 +215,7 @@
         var r3 = cpu.GetRegister(Read(PC(2)));
         var value = r2 ^ r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult ADD()
@@ -226,7 +225,7 @@
         var r3 = cpu.GetRegister(Read(PC(3)));
         var value = r2 + r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult SUB()
@@ -236,7 +235,7 @@
         var r3 = cpu.GetRegister(Read(PC(3)));
         var value = r2 - r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult MUL()
@@ -246,7 +245,7 @@
         var r3 = cpu.GetRegister(Read(PC(3)));
         var value = r2 * r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult DIV()
@@ -260,12 +259,11 @@
         }
         var value = r2 / r3;
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult SWI()
     {
-
         return Exec.Trap((INTRPT)Read(PC(1)));
     }
 
@@ -273,7 +271,7 @@
     {
         cpu.SetRegister((int)Reg.R5, PC(InstructionSize));
         B();
-        return Exec.Continue;
+        return Exec.Continue();
     }
 
     private ExecutionResult MVI()
@@ -281,6 +279,6 @@
         var register = Read(PC(1));
         var value = ToInt32(2);
         cpu.SetRegister(register, value);
-        return Exec.Continue;
+        return Exec.Continue();
     }
 }

@@ -5,12 +5,25 @@ using static System.Runtime.InteropServices.JavaScript.JSType;
 public class DiagnosticsManager
 {
     private readonly Kernel kernel;
+    private readonly Dictionary<int, List<ErrorCode>> errors;
+
+    //[MEMORY] PID=3 Allocated[1000 - 1200]
+    //[SCHED] Switching 3 -> 4
+    //[PROC] PID=5 exited with code 0
+    //[QUEUE] ReadyQueue: 3 -> 4 -> 5
+    public VerboseLevel Level { get; set; } = VerboseLevel.Info;
+    public VerboseFlags Verbose { get; set; } = VerboseFlags.None;
+
+
     public DiagnosticsManager(Kernel kernel)
 	{
         this.kernel = kernel;
+        errors = new();
+        errors[0] = new();
     }
 
-    private readonly Dictionary<int, List<ErrorCode>> errors = new();
+
+    private readonly string[] RegisterNames = {"R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC"};
 
     public void LogError(ErrorCode errorCode, int PID = 0)
     {
@@ -24,51 +37,22 @@ public class DiagnosticsManager
         Console.WriteLine(message);
     }
 
-    public void DebugLog()
-    {
-        var processes = kernel.PCBList();
-        if (processes.Count() == 0)
-        {
-            Console.WriteLine("No processes in the system.");
-            return;
-        }
-
-        foreach (var process in processes)
-        {
-            Console.WriteLine("PID: {0} | Name: {1} | Status: {2} | PC: {3} | Address Range: [{4}, {5}]",
-                process.PID, Path.GetFileName(kernel.PathFromPID(process.PID)), process.status, process.registers.reg[(int)Reg.PC], process.addressLowerBound, process.addressUpperBound);
-            Console.WriteLine("Program Name: {0} | Program Path: {1}", Path.GetFileName(kernel.PathFromPID(process.PID)), kernel.PathFromPID(process.PID));
-        }
-    }
-
     public void PrintTime()
     {
-        Console.WriteLine("Current system time: {0} ticks", kernel.TickCount());
+        VerboseLog("Current system time: " + kernel.TickCount() + "ticks");
     }
 
-    public void CoreDump(string? programName)
+    public void CoreDump(PCB PCB)
     {
-        programName = Path.GetFileName(programName);
-        if (programName is null)
-        {
-            foreach (var PCB in kernel.PCBList())
-            {
-                CoreDump(PCB.path);
-            }
-        }
-
-        var requestedPCB = kernel.PCBFromProgramName(programName!);
-        if (requestedPCB.PID == -1)
+        if (PCB == PCB.Null)
             return;
 
-        Console.WriteLine("Core dump for program: " + requestedPCB.PID);
-        for (int i = requestedPCB.addressLowerBound; i <= requestedPCB.addressUpperBound; i++)
+        VerboseLog("Core dump for program: " + PCB.PID);
+        for (int i = PCB.addressLowerBound; i <= PCB.addressUpperBound; i++)
         {
-            Console.WriteLine("Memory Location: " + i + " | " + "Loaded Byte: " + kernel.ReadFromMemory(i));
+            VerboseLog("Memory Location: " + i + " | " + "Loaded Byte: " + kernel.ReadFromMemory(i));
         }
-        kernel.VerboseLog(RegisterDump(requestedPCB));
-
-        Console.WriteLine();
+        VerboseLog(RegisterDump(PCB));
     }
 
     private string RegisterDump(PCB PCB)
@@ -76,35 +60,33 @@ public class DiagnosticsManager
         string dump = "";
         for (int i = 0; i < PCB.registers.reg.Length; i++)
         {
-            dump += "Reg[" + i + "]: " + PCB.registers.reg[i] + " | ";
+            dump += RegisterNames[i] + ": " + PCB.registers.reg[i] + " | ";
         }
         return dump;
     }
 
-    public void ErrorDump(string? programName)
+    public void ErrorDump(PCB PCB)
     {
-        programName = Path.GetFileName(programName);
-        if (programName is null)
+        if (PCB == PCB.Null)
         {
-            foreach (var PCB in kernel.PCBList())
+            var errorsOfZero = errors[0];
+            for (int i = 0; i < errorsOfZero.Count; i++)
             {
-                ErrorDump(PCB.path);
+                VerboseLog("PID: " + 0 + " | Error Code: " + errorsOfZero[i]);
             }
-            ErrorDump(0);
-        }
-        var requestedPCB = kernel.PCBFromProgramName(programName!);
-        ErrorDump(requestedPCB.PID);
-    }
-
-    private void ErrorDump(int PID)
-    {
-        if (PID == -1)
             return;
-        Console.WriteLine("Error dump for PID: " + PID);
-        var errorsOfPID = errors.TryGetValue(PID, out List<ErrorCode>? value) ? value : new List<ErrorCode>();
+        }
+            
+        VerboseLog("Error dump for PID: " + PCB.PID + " | Program Name: " + PCB.path);
+        var errorsOfPID = errors.TryGetValue(PCB.PID, out List<ErrorCode>? value) ? value : new List<ErrorCode>();
         for (int i = 0; i < errorsOfPID.Count; i++)
         {
-            Console.WriteLine("PID: " + PID + " | " + "Error Code: " + errorsOfPID[i]);
+            VerboseLog("PID: " + PCB.PID + " | Error Code: " + errorsOfPID[i]);
         }
+    }
+
+    public void ErrorDump()
+    {
+        ErrorDump(PCB.Null);
     }
 }

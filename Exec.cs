@@ -1,9 +1,9 @@
 ﻿public static class Exec
 {
-    public static readonly ExecutionResult Continue = new ExecutionResult.Continue();
-    public static readonly ExecutionResult Halt = new ExecutionResult.Halt();
-    public static readonly ExecutionResult Block = new ExecutionResult.Block();
+    public static ExecutionResult Continue(string VerboseMsg = "") => new ExecutionResult.Continue(VerboseMsg);
+    public static ExecutionResult Halt(string VerboseMsg = "") => new ExecutionResult.Halt(VerboseMsg);
+    public static ExecutionResult Block(string VerboseMsg = "") => new ExecutionResult.Block(VerboseMsg);
 
-    public static ExecutionResult Trap(INTRPT swi) => new ExecutionResult.Trap(swi);
-    public static ExecutionResult Fault(ErrorCode error) => new ExecutionResult.Fault(error);
+    public static ExecutionResult Trap(INTRPT swi, string VerboseMsg = "") => new ExecutionResult.Trap(swi, VerboseMsg);
+    public static ExecutionResult Fault(ErrorCode error, string VerboseMsg = "") => new ExecutionResult.Fault(error, VerboseMsg);
 }

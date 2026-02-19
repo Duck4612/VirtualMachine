@@ -14,10 +14,15 @@
             while (running)
             {
                 Thread.Sleep(tickIntervalMs);
-                TickOccurred?.Invoke(++TickCount);
+                TickOccurred?.Invoke(TickCount);
             }
         })
         { IsBackground = true }.Start();
+    }
+
+    public void IncrementTick()
+    {
+        TickCount++;
     }
 
     public void Stop()

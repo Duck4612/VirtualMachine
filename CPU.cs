@@ -11,7 +11,6 @@
     
     public readonly MainMemory memory;
     public readonly Interpreter interpreter;
-    public void VerboseLog(string message) => System.Console.WriteLine("CPU: " + message);
     public void EnterKernelMode() => ModeBit = 0;
     public void EnterUserMode() => ModeBit = 1;
 
@@ -24,7 +23,6 @@
     public ExecutionResult Execute()
     {
         ExecutionResult result = interpreter.Interpret();
-
         IncrementPC(6);
         return result;
     }

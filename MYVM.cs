@@ -118,7 +118,7 @@ public class MYVM(Kernel kernel) : IShell
             programs.Add((command[i], arrival));
         }
 
-        kernel.SubmitPrograms(programs);
+        //kernel.SubmitPrograms(programs);
     }
 
     private void Assemble(string[] command)
