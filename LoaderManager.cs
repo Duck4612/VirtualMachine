@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 
 public class LoaderManager
 {
@@ -13,35 +14,34 @@ public class LoaderManager
     }
 
     private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
-    public void SubmitPrograms(List<(string path, int arrival, bool verbose)> programs) 
+    public void SubmitPrograms(List<(string path, int arrival)> programs) 
     {
-        foreach (var (path, arrival, verbose) in programs)
+        foreach (var (path, arrival) in programs)
         {
-            arrivalQueue.Add(new ProgramArrival(path, arrival, verbose));
+            arrivalQueue.Add(new ProgramArrival(path, arrival));
         }
     }
 
     public void AdmitArrivals(int tickCount)
     {
-        for (int i = arrivalQueue.Count - 1; i >= 0; i--)
+        var arrivals = arrivalQueue
+            .Where(process => process.ArrivalTime <= tickCount)
+            .ToList();
+
+        foreach (var arrival in arrivals)
         {
-            if (arrivalQueue[i].ArrivalTime <= tickCount)
-            {
-                AdmitProgramToJobQueue(arrivalQueue[i].Path, arrivalQueue[i].Verbose);
-                arrivalQueue.RemoveAt(i);
-            }
+            var path = arrival.Path;
+            var loadResult = loader.ExtractHeader(path);
+            if (!ValidLoad(loadResult))
+                continue;
+            
+            var PCB = kernel.RegisterPCB(loadResult.Info!);
+            PCB.ArrivalTime = kernel.TickCount();
+            kernel.LogProcess($"Program {PCB.path} arrived");
+            arrivalQueue.Remove(arrival);
         }
     }
 
-    private void AdmitProgramToJobQueue(string path, bool verbose)
-    {
-        var loadResult = loader.ExtractHeader(path, verbose);
-        if (ValidLoad(loadResult))
-        {
-            kernel.VerboseLog("Admitting " + path + " to job queue");
-            kernel.RegisterPCB(loadResult.Info!);
-        }
-    }
 
     private bool ValidLoad(LoadResult loadResult)
     {
@@ -77,13 +77,12 @@ public class LoaderManager
     public void LoadJobQueue()
     {
         var nextPCB = kernel.GetNextJob();
-        if (nextPCB != PCB.Null)
+        while (nextPCB != PCB.Null)
         {
-            kernel.VerboseLog("Loading " + nextPCB.path + " with PID " + nextPCB.PID);
+            kernel.LogProcess("Process " + nextPCB.PID + " loading");
             loader.LoadProgram(nextPCB, kernel.WriteToMemory);
             kernel.SetStatus(nextPCB, ProgramStatus.Ready);
-            LoadJobQueue();
-            return;
+            nextPCB = kernel.GetNextJob();
         }
     }
 

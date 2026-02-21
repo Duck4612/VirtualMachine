@@ -37,7 +37,7 @@ public class ProcessQueue
 
     public void Remove(PCB PCB)
     {
-        PCB.PIDQueuePointer = PCB.Null;
+        
         if (PCB == PCB.Null)
             return;
 
@@ -49,6 +49,7 @@ public class ProcessQueue
             PCB.PIDQueuePointer = PCB.Null; // Clear the pointer of the removed PCB
             if (Head == PCB.Null)
                 Tail = PCB.Null; // Queue is now empty
+            PCB.PIDQueuePointer = PCB.Null;
             return;
         }
         var currentPCB = Head;
@@ -60,6 +61,7 @@ public class ProcessQueue
                 PCB.PIDQueuePointer = PCB.Null; // Clear the pointer of the removed PCB
                 if (Tail == PCB)
                     Tail = currentPCB; // Update tail if needed
+                PCB.PIDQueuePointer = PCB.Null;
                 return;
             }
             currentPCB = currentPCB.PIDQueuePointer;

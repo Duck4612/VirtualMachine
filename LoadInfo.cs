@@ -2,6 +2,5 @@
     int BSize, 
     int PC, 
     int LoaderAddress, 
-    string FilePath,
-    bool Verbose
+    string FilePath
 );

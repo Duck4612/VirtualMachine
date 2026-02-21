@@ -1,6 +1,7 @@
 ﻿using System;
-using System.Security.Cryptography;
-using static System.Runtime.InteropServices.JavaScript.JSType;
+using System.Diagnostics;
+using System.Reflection.Emit;
+using System.Text;
 
 public class DiagnosticsManager
 {
@@ -11,82 +12,293 @@ public class DiagnosticsManager
     //[SCHED] Switching 3 -> 4
     //[PROC] PID=5 exited with code 0
     //[QUEUE] ReadyQueue: 3 -> 4 -> 5
-    public VerboseLevel Level { get; set; } = VerboseLevel.Info;
-    public VerboseFlags Verbose { get; set; } = VerboseFlags.None;
+    public VerboseLevel CurrentLevel { get; set; }
+    public VerboseFlags EnabledFlags { get; set; }
 
 
     public DiagnosticsManager(Kernel kernel)
 	{
         this.kernel = kernel;
         errors = new();
-        errors[0] = new();
+        CurrentLevel = VerboseLevel.Info;
+        EnabledFlags = VerboseFlags.Process;
     }
 
+    private readonly List<ExecutionSlice> timeline = new();
 
     private readonly string[] RegisterNames = {"R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC"};
+
+
+    public void DisplayVerboseSettings()
+    {
+        Console.WriteLine("=== Verbose Settings ===");
+        Console.WriteLine($"Level : {CurrentLevel}");
+        Console.WriteLine($"Flags : {EnabledFlags}");
+    }
+
+    public void EnableFlag(VerboseFlags flag)
+    {
+        EnabledFlags |= flag;
+        Console.WriteLine("Enabled " + flag + "verbose flag");
+        Console.WriteLine($"Current verbose flags : {EnabledFlags}");
+    }
+
+    public void DisableFlag(VerboseFlags flag)
+    {
+        if (flag == VerboseFlags.All)
+        {
+            EnabledFlags = VerboseFlags.None;
+            Console.WriteLine("All verbose flags disabled");
+            return;
+        }
+
+        if (EnabledFlags == VerboseFlags.All)
+        {
+            EnabledFlags = VerboseFlags.Scheduler | VerboseFlags.Process | VerboseFlags.Memory | VerboseFlags.Traps 
+                                                  | VerboseFlags.CPU | VerboseFlags.Queues | VerboseFlags.Syscalls;
+        }
+
+        EnabledFlags &= ~flag;
+        Console.WriteLine("Disabled " + flag + " verbose flag");
+        Console.WriteLine($"Current verbose flags : {EnabledFlags}");
+    }
+
+    public void SetVerboseLevel(VerboseLevel level)
+    {
+        CurrentLevel = level;
+        Console.WriteLine($"Verbose level set to {level}");
+    }
 
     public void LogError(ErrorCode errorCode, int PID = 0)
     {
         if (!errors.ContainsKey(PID))
             errors[PID] = new();
+
         errors[PID].Add(errorCode);
+
+        Log(VerboseFlags.Process, VerboseLevel.Info,
+            $"ERROR PID={PID} Code={errorCode}");
     }
 
-    public void VerboseLog(string message)
+    public void Log(VerboseFlags flag, VerboseLevel level, string message)
     {
-        Console.WriteLine(message);
-    }
-
-    public void PrintTime()
-    {
-        VerboseLog("Current system time: " + kernel.TickCount() + "ticks");
-    }
-
-    public void CoreDump(PCB PCB)
-    {
-        if (PCB == PCB.Null)
+        if ((EnabledFlags & flag) == 0)
             return;
 
-        VerboseLog("Core dump for program: " + PCB.PID);
-        for (int i = PCB.addressLowerBound; i <= PCB.addressUpperBound; i++)
-        {
-            VerboseLog("Memory Location: " + i + " | " + "Loaded Byte: " + kernel.ReadFromMemory(i));
-        }
-        VerboseLog(RegisterDump(PCB));
+        if (level > CurrentLevel)
+            return;
+
+        Console.WriteLine(Format(flag, level, message));
     }
 
-    private string RegisterDump(PCB PCB)
+    private string FlagLabel(VerboseFlags flag)
     {
-        string dump = "";
-        for (int i = 0; i < PCB.registers.reg.Length; i++)
+        return flag switch
         {
-            dump += RegisterNames[i] + ": " + PCB.registers.reg[i] + " | ";
-        }
-        return dump;
+            VerboseFlags.Process => "PROC",
+            VerboseFlags.Memory => "MEM",
+            VerboseFlags.Scheduler => "SCHED",
+            VerboseFlags.Queues => "QUEUE",
+            VerboseFlags.Traps => "TRAP",
+            VerboseFlags.CPU => "CPU",
+            _ => flag.ToString().ToUpper()
+        };
     }
 
+    private string Format(VerboseFlags flag, VerboseLevel level, string message)
+    {
+        return $"[{kernel.TickCount(),4}] [{FlagLabel(flag),-6}] [{level,-8}] {message}";
+    }
+
+
+    public void RecordTimeslice(PCB PCB, int cpuIndex)
+    {
+        int now = kernel.TickCount();
+        timeline.Add(new ExecutionSlice(PCB.PID, PCB.LastStartRunTime, now, cpuIndex));
+    }
+
+
+    public void PrintGanttChartold()
+    {
+        Console.WriteLine("\n===== GANTT CHART =====");
+
+        foreach (var slice in timeline.OrderBy(s => s.Start))
+        {
+            Console.WriteLine($"PID {slice.PID,-3} | {slice.Start,3} -> {slice.End,3}");
+        }
+
+        Console.WriteLine("=======================\n");
+    }
+
+    public void GanttChart() => PrintGanttChart(timeline.OrderBy(s => s.Start).ToList());
+    public void PrintGanttChart(List<ExecutionSlice> records)
+    {
+        
+        if (records == null || records.Count == 0)
+        {
+            Console.WriteLine("No execution data.");
+            return;
+        }
+
+        int globalStart = records.Min(r => r.Start);
+        int globalEnd = records.Max(r => r.End);
+
+        Console.WriteLine("\n===== GANTT CHART =====\n");
+
+        // Timeline header
+        Console.Write($"{globalStart} ");
+        Console.Write(new string('-', (globalEnd - globalStart + 1)));
+        Console.WriteLine($" {globalEnd}\n");
+
+        foreach (var r in records.OrderBy(r => r.PID))
+        {
+            Console.Write($"PID {r.PID,-3} | ");
+
+            // Spaces before this process starts
+            int offset = r.Start - globalStart;
+            Console.Write(new string(' ', offset));
+
+            // Blocks for execution (inclusive interval!)
+            int duration = r.End - r.Start + 1;
+            Console.Write(new string('█', duration));
+
+            Console.WriteLine();
+        }
+
+        Console.WriteLine("\n=======================\n");
+    }
+
+
+
+    public void PrintSchedulingStats(IEnumerable<PCB> processes)
+    {
+        Console.WriteLine("\n===== SCHEDULING STATS =====");
+
+        foreach (var pcb in processes)
+        {
+            int turnaround = pcb.CompletionTime - pcb.ArrivalTime;
+            int response = pcb.StartTime - pcb.ArrivalTime;
+           
+            Console.WriteLine(
+                $"PID {pcb.PID,-3} | " +
+                $"Arrival: {pcb.ArrivalTime,-3} | " +
+                $"Start: {pcb.StartTime,-3} | " +
+                $"Completion: {pcb.CompletionTime,-3} | " +
+                $"Run: {pcb.TotalRunTime,-3} | " +
+                $"Wait: {pcb.TotalWaitTime,-3} | " +
+                $"Response: {response,-3} | " +
+                $"Turnaround: {turnaround,-3}");
+        }
+
+        Console.WriteLine("============================\n");
+    }
+
+
+    public void CoreDump(PCB pcb)
+    {
+        if (pcb == PCB.Null)
+            return;
+
+        Log(VerboseFlags.Process, VerboseLevel.Detailed,
+            FormatCoreDumpHeader(pcb));
+
+        Log(VerboseFlags.Memory, VerboseLevel.Detailed,
+            FormatMemoryDump(pcb));
+
+        Log(VerboseFlags.Process, VerboseLevel.Detailed,
+            FormatRegisterDump(pcb));
+    }
+
+    private string FormatCoreDumpHeader(PCB pcb)
+    {
+        return $"===== CORE DUMP PID {pcb.PID} =====";
+    }
+
+    private string FormatMemoryDump(PCB pcb)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("---- Memory Dump ----");
+
+        int lower = pcb.addressLowerBound;
+        int upper = pcb.addressUpperBound;
+
+        int bytesPerLine = 8;
+
+        for (int addr = lower; addr <= upper; addr += bytesPerLine)
+        {
+            sb.Append($"[{addr,5}] ");
+
+            for (int offset = 0; offset < bytesPerLine && addr + offset <= upper; offset++)
+            {
+                byte value = kernel.ReadFromMemory(addr + offset);
+                sb.Append($"{value,3} ");
+            }
+
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("---------------------");
+
+        return sb.ToString();
+    }
+
+
+    private string FormatRegisterDump(PCB pcb)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < pcb.registers.reg.Length; i++)
+            sb.Append($"{RegisterNames[i]}:{pcb.registers.reg[i]} ");
+
+        return sb.ToString();
+    }
+
+    public void ErrorDump() => ErrorDump(PCB.Null);
     public void ErrorDump(PCB PCB)
     {
+        var pid = PCB.PID;
         if (PCB == PCB.Null)
         {
-            var errorsOfZero = errors[0];
-            for (int i = 0; i < errorsOfZero.Count; i++)
-            {
-                VerboseLog("PID: " + 0 + " | Error Code: " + errorsOfZero[i]);
-            }
+            pid = 0;
+        }
+        Log(VerboseFlags.Process, VerboseLevel.Info,
+            $"======== ERROR DUMP PID: {pid} ({PCB.path}) ========");
+
+        if (!errors.TryGetValue(pid, out var list) || list.Count == 0)
+        {
+            Log(VerboseFlags.Process, VerboseLevel.Info,
+                $"No recorded errors.");
+            Log(VerboseFlags.Process, VerboseLevel.Info,
+                $"=============================================");
             return;
         }
-            
-        VerboseLog("Error dump for PID: " + PCB.PID + " | Program Name: " + PCB.path);
-        var errorsOfPID = errors.TryGetValue(PCB.PID, out List<ErrorCode>? value) ? value : new List<ErrorCode>();
-        for (int i = 0; i < errorsOfPID.Count; i++)
+
+        foreach (var error in list)
         {
-            VerboseLog("PID: " + PCB.PID + " | Error Code: " + errorsOfPID[i]);
+            Log(VerboseFlags.Process, VerboseLevel.Info,
+                $"ERROR: {error}");
         }
+
+        Log(VerboseFlags.Process, VerboseLevel.Info,
+            $"=============================================");
     }
 
-    public void ErrorDump()
+    public void DumpReadyQueue(PCB head) => DumpQueue(head, "Ready");
+    public void DumpWaitQueue(PCB head) => DumpQueue(head, "Wait");
+    public void DumpJobQueue(PCB head) => DumpQueue(head, "Job");
+
+    private void DumpQueue(PCB head, string queueName)
     {
-        ErrorDump(PCB.Null);
+        var sb = new StringBuilder($"{queueName}Queue: ");
+
+        var current = head;
+        while (current != PCB.Null)
+        {
+            sb.Append(current.PID).Append(" -> ");
+            current = current.PIDQueuePointer;
+        }
+
+        sb.Append("NULL");
+
+        Log(VerboseFlags.Queues, VerboseLevel.Debug, sb.ToString());
     }
 }

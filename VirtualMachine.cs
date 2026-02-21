@@ -11,7 +11,7 @@
         }
 
         SystemClock = new SystemClock();
-        kernel = new Kernel(Memory, Cpu, SystemClock);
+        kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
         Shell = new VM(kernel);
     }
 
@@ -27,6 +27,14 @@
         SystemClock.Start();
         Console.WriteLine("System clock started.");
         Shell.Run();
+    }
+
+    private void Reboot()
+    {
+        kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
+        Shell = new VM(kernel);
+        SystemClock.TickCount = 0;
+        Initialize();
     }
 }
 

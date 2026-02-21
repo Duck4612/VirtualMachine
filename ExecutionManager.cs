@@ -1,4 +1,5 @@
 ﻿using System;
+using static System.Net.Mime.MediaTypeNames;
 
 public class ExecutionManager
 {
@@ -56,17 +57,21 @@ public class ExecutionManager
     {
         for (int i = 0; i < cpu.Length; i++)
         {
-            if (nextPCB[i] == PCB.Null)
-            {
-                continue; // No process to run on this CPU
-            }
-
             if (loadedPCB[i] != nextPCB[i])
             {
+                if (loadedPCB[i] != PCB.Null)
+                {
+                    
+                }
+                kernel.LogScheduler($"Switching {loadedPCB[i].PID} -> {nextPCB[i].PID}");
                 dispatcher.ContextSwitch(cpu[i], nextPCB[i], loadedPCB[i]);
                 loadedPCB[i] = nextPCB[i];
-                kernel.SetStatus(loadedPCB[i], ProgramStatus.Running);
-                kernel.VerboseLog("loaded PID for CPU " + i + ": " + loadedPCB[i].PID);
+
+                if (loadedPCB[i] != PCB.Null)
+                {
+                    loadedPCB[i].LastStartRunTime = kernel.TickCount();
+                    kernel.SetStatus(loadedPCB[i], ProgramStatus.Running);
+                }
             }
         }
     }
@@ -75,7 +80,6 @@ public class ExecutionManager
     {
         for (int i = 0; i < cpu.Length; i++)
         {
-            
             if (loadedPCB[i] == PCB.Null)
             {
                 continue; // No process loaded on this CPU
@@ -94,23 +98,24 @@ public class ExecutionManager
                 // Keep process on CPU
                 break;
             case ExecutionResult.Block:
+                kernel.RecordTimeslice(loadedPCB[i], i);
                 kernel.SetStatus(loadedPCB[i], ProgramStatus.Waiting);
                 loadedPCB[i] = PCB.Null; // CPU becomes idle
                 break;
             case ExecutionResult.Halt:
+                kernel.RecordTimeslice(loadedPCB[i], i);
                 kernel.SetStatus(loadedPCB[i], ProgramStatus.Terminated);
-                loadedPCB[i] = PCB.Null; // CPU becomes idle
-                                         // Terminate process and free resources
+                loadedPCB[i] = PCB.Null; 
                 break;
             case ExecutionResult.Trap t:
-
                 kernel.EnterKernelMode(i); //switch to kernel mode
                 kernel.HandleTrap(loadedPCB[i], i, t.Interrupt);
                 kernel.EnterUserMode(i); //switch back to user mode
                 break;
             case ExecutionResult.Fault f:
+                kernel.RecordTimeslice(loadedPCB[i], i);
                 kernel.EnterKernelMode(i); //switch to kernel mode
-                kernel.processManager.KillProcess(loadedPCB[i], f.Error);
+                kernel.ProcessFault(loadedPCB[i], f.Error);
                 kernel.EnterUserMode(i); //switch back to user mode
                 break;
         }

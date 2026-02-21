@@ -36,7 +36,6 @@ public class PCB //ProcessControlBlock
         registers = new Registers(parent.registers);
         path = parent.path;
         verbose = parent.verbose;
-        accountingInfo = new PCBAccountingInfo(parent.accountingInfo);
     }
 
     public int PC() => registers.reg[(int)Reg.PC];
@@ -50,13 +49,26 @@ public class PCB //ProcessControlBlock
     public int addressLowerBound;
     public int addressUpperBound; // 2 ints (maybe could be bytes?)
     public Registers registers; //R1, R2, R3, R4, R5, SP, FP, SL, Z, SB, PC 11 ints
-    public PCBAccountingInfo accountingInfo = new();
     public PCB Parent { get; set; } = PCB.Null;
     public PCB FirstChild { get; set; } = PCB.Null;
     public PCB NextSibling { get; set; } = PCB.Null;
     public int ExitCode { get; set; }
     public bool IsZombie { get; set; } = false;
     public bool IsWaitingForChild { get; set; } = false;
+
+    // Timing
+    public int ArrivalTime { get; set; }
+    public int StartTime { get; set; } = -1;
+    public int CompletionTime { get; set; } = -1;
+
+    // Running statistics
+    public int TotalRunTime { get; set; } = 0;
+    public int TotalWaitTime { get; set; } = 0;
+
+    // Internal tracking
+    public int LastReadyTime { get; set; } = -1;
+    public int LastStartRunTime { get; set; } = -1;
+
 
     public override bool Equals(object? obj)
     {

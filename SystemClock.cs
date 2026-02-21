@@ -8,7 +8,7 @@
     public void Start(int tickIntervalMs = 100)
     {
         running = true;
-
+        
         new Thread(() =>
         {
             while (running)

@@ -3,8 +3,7 @@
 //Wire execution loop + ExecutionResult handling
 //Attach Shell as a frontend
 
-using System.Collections.Generic;
-using System.Security.Cryptography;
+using System;
 
 public class Kernel
 {
@@ -23,16 +22,18 @@ public class Kernel
     public readonly DiagnosticsManager diagnosticsManager;
     public readonly TrapManager trapManager;
 
-    public Kernel(MainMemory memory, CPU[] cpu, SystemClock systemClock)
+    public readonly Action Reboot;
+
+    public Kernel(MainMemory memory, CPU[] cpu, SystemClock systemClock, Action Reboot)
 	{
         this.memory = memory;
         this.cpu = cpu;
         this.systemClock = systemClock;
-
+        this.Reboot = Reboot;
         systemClock.TickOccurred += Tick;
 
         loader = new();
-        scheduler = new();
+        scheduler = new(LogScheduler);
         dispatcher = new();
 
         processManager = new(this);
@@ -43,7 +44,6 @@ public class Kernel
         trapManager = new(this, (int cpuIndex, Reg reg) => cpu[cpuIndex].GetRegister((int)reg));
     }
 
-    private bool verbose = false;
 
 
     //Error management
@@ -57,8 +57,6 @@ public class Kernel
         systemClock.IncrementTick();
     }
 
-    public void EnableVerboseMode() => verbose = true;
-    public void DisableVerboseMode() => verbose = false;
 
     //CPU API
     public void EnterKernelMode(int i) => cpu[i].EnterKernelMode();
@@ -81,7 +79,7 @@ public class Kernel
 
 
     //ProcessManager API
-    public void RegisterPCB(LoadInfo loadInfo) => processManager.RegisterPCB(loadInfo);
+    public PCB RegisterPCB(LoadInfo loadInfo) => processManager.RegisterPCB(loadInfo);
     public PCB GetNextJob() => processManager.GetNextJob();
     public PCB GetNextReady() => processManager.GetNextReady();
     public string PathFromPID(int PID) => processManager.GetProgramPath(PID);
@@ -90,20 +88,29 @@ public class Kernel
     public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
     public void TerminationTrapResult(int i, ExecutionResult result) => executionManager.HandleExecutionResult(i, result);
     public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
+    public void ProcessFault(PCB PCB, ErrorCode fault) => processManager.KillProcess(PCB, fault);
     
 
 
     //DiagnosticsManager API
     public void LogError(ErrorCode errorCode, int PID = 0) => diagnosticsManager.LogError(errorCode, PID);
-    public void VerboseLog(string message) { if (verbose) diagnosticsManager.VerboseLog(message); }
-    public void PCBVerboseLog(PCB PCB, string message) { if (PCB.verbose) diagnosticsManager.VerboseLog(message); }
-    public void PrintTime() => diagnosticsManager.PrintTime();
+    public void Log(VerboseFlags flag, VerboseLevel level, string message) => diagnosticsManager.Log(flag, level, message);
+    public void LogProcess(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Process, level, message);
+    public void DumpReadyQueue(PCB head) => diagnosticsManager.DumpReadyQueue(head);
+    public void DumpWaitQueue(PCB head) => diagnosticsManager.DumpWaitQueue(head);
+    public void DumpJobQueue(PCB head) => diagnosticsManager.DumpJobQueue(head);
+    public void LogScheduler(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Scheduler, level, message);
     public void CoreDump(PCB PCB) => diagnosticsManager.CoreDump(PCB);
     public void ErrorDump(PCB PCB) => diagnosticsManager.ErrorDump(PCB);
     public void ErrorDump() => diagnosticsManager.ErrorDump();
-
+    public void RecordTimeslice(PCB PCB, int cpuIndex) => diagnosticsManager.RecordTimeslice(PCB, cpuIndex);
+    public void DisplayVerboseSettings() => diagnosticsManager.DisplayVerboseSettings();
+    public void EnableVerboseFlag(VerboseFlags flag) => diagnosticsManager.EnableFlag(flag);
+    public void DisableVerboseFlag(VerboseFlags flag) => diagnosticsManager.DisableFlag(flag);
+    public void SetVerboseLevel(VerboseLevel level) => diagnosticsManager.SetVerboseLevel(level);
+    public void PrintGanttChart() => diagnosticsManager.GanttChart();
 
     //LoaderManager API
-    public void SubmitPrograms(List<(string path, int arrival, bool verbose)> programs) => loaderManager.SubmitPrograms(programs);
+    public void SubmitPrograms(List<(string path, int arrival)> programs) => loaderManager.SubmitPrograms(programs);
     public void LS() => loaderManager.LS();
 }

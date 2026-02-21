@@ -4,7 +4,7 @@ using System.Text;
 public class Loader
 {
     private const int HeaderSize = 12; //bSize (4 bytes) + PC (4 bytes) + loaderAddress (4 bytes)
-    public LoadResult ExtractHeader(string filePath, bool verbose)
+    public LoadResult ExtractHeader(string filePath)
     {
         if (!File.Exists(filePath))
             return LoadResult.Fail(ErrorCode.FileNotFound);
@@ -21,7 +21,7 @@ public class Loader
             int PC = reader.ReadInt32();
             int loaderAddress = reader.ReadInt32();
 
-            var info = new LoadInfo(bSize, PC, loaderAddress, Path.GetFileName(filePath), verbose);
+            var info = new LoadInfo(bSize, PC, loaderAddress, Path.GetFileName(filePath));
 
             return LoadResult.Ok(info);
         }

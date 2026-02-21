@@ -6,11 +6,14 @@ public class VM(Kernel kernel) : IShell
     private readonly Kernel kernel = kernel;
 
 	public string shellPrompt => "VM> ";
-    private const string osxUsage = "OSX Usage: osx <program1.asm> [loaderAddress 1] ... <programN.asm> [loaderAddress N]\nDefault loaderAddress is 0.";
-    private const string loadUsage = "Load Usage: load [-vb] <program.osx>\nUse -vb for verbose program output.";
-    private const string executeUsage = "Execute Usage: execute [-vb] <program1.osx> <arrival time 1> ... <programN.osx> <arrival time N>\nUse -vb for verbose program output.";
+    private const string osxUsage = "OSX Usage: osx <program1.asm> [loaderAddress 1] ... <programN.asm> [loaderAddress N]\nDefault loaderAddress is 0.\n Alternate Usage: osx update";
+    private const string loadUsage = "Load Usage: load <program.osx>";
+    private const string executeUsage = "Execute Usage: execute <program1.osx> <arrival time 1> ... <programN.osx> <arrival time N>";
     private const string errordumpUsage = "Errordump Usage: errordump";
-    private const string verboseUsage = "Use -v in any command to enable kernel verbose mode.";
+    private const string verboseUsage = "Usage: verbose [level|flag|show|clear] ...";
+    private const string verboseFlagUsage = "Usage: verbose flag [+flag|-flag]";
+    private const string verboseFlags = "[none|scheduler|process|memory|traps|cpu|queues|syscalls|all]";
+    private const string verboseLevelUsage = "Usage: verbose level [none|error|info|detailed|debug]";
     private const string helpUsage = "For a help or a list of commands use 'help'";
 
     private const string quitUsage = "Quit : Quit the virtual machine.";
@@ -35,13 +38,6 @@ public class VM(Kernel kernel) : IShell
 
 	public void CommandInterpreter(string[] command)
 	{
-        if (command.Contains("-v"))
-        {
-            kernel.EnableVerboseMode();
-            CommandInterpreter([.. command.Where(c => c != "-v")]);
-            return;
-        }
-
         if (command.Length == 0)
             return;
 
@@ -67,14 +63,20 @@ public class VM(Kernel kernel) : IShell
             case "errordump":
                 Errordump(command);
                 break;
+            case "verbose":
+                HandleVerboseCommand(command);
+                break;
+            case "gantt":
+                kernel.PrintGanttChart();
+                break;
             case "ls":
                 kernel.LS();
                 break;
+            case "reboot":
+                kernel.Reboot();
+                break;
             case "quit":
                 Environment.Exit(0);
-                break;
-            case "time":
-                kernel.PrintTime();
                 break;
             case "help":
                 Help();
@@ -98,6 +100,107 @@ public class VM(Kernel kernel) : IShell
         Console.WriteLine(helpUsage);
     }
 
+    private void HandleVerboseCommand(string[] command)
+    {
+        if (command.Length < 2)
+        {
+            Console.WriteLine(verboseUsage);
+            Console.WriteLine(verboseFlagUsage);
+            Console.WriteLine(verboseFlags);
+            Console.WriteLine(verboseLevelUsage);
+            return;
+        }
+
+        switch (command[1].ToLower())
+        {
+            case "level":
+                SetVerboseLevel(command);
+                break;
+
+            case "flag":
+                ModifyVerboseFlags(command);
+                break;
+
+            case "show":
+                ShowVerboseSettings();
+                break;
+
+            case "clear":
+                kernel.DisableVerboseFlag(VerboseFlags.All);
+                break;
+
+            default:
+                Console.WriteLine(verboseUsage);
+                break;
+        }
+    }
+
+    private void SetVerboseLevel(string[] args)
+    {
+        if (args.Length < 3)
+        {
+            Console.WriteLine(verboseLevelUsage);
+            return;
+        }
+
+        if (Enum.TryParse(args[2], true, out VerboseLevel level))
+        {
+            kernel.SetVerboseLevel(level);
+        }
+        else
+        {
+            Console.WriteLine("Invalid verbose level.");
+            Console.WriteLine(verboseLevelUsage);
+        }
+    }
+
+    private void ModifyVerboseFlags(string[] args)
+    {
+        if (args.Length < 3)
+        {
+            Console.WriteLine(verboseFlagUsage);
+            Console.WriteLine(verboseFlags);
+            return;
+        }
+
+        for (int i = 2; i < args.Length; i++)
+        {
+            string input = args[i].ToLower();
+
+            bool add = input.StartsWith("+");
+            bool remove = input.StartsWith("-");
+
+            string flagName = input.TrimStart('+', '-');
+
+            if (!Enum.TryParse(flagName, true, out VerboseFlags flag))
+            {
+                Console.WriteLine("Invalid verbose flag.");
+                return;
+            }
+
+            if (add)
+            {
+                kernel.EnableVerboseFlag(flag);
+            }
+
+            else if (remove)
+            {
+                kernel.DisableVerboseFlag(flag);
+            }
+
+            else
+            {
+                Console.WriteLine("Usage: verbose flag [+flag|-flag]");
+            }
+        }
+    }
+
+    private void ShowVerboseSettings()
+    {
+        kernel.DisplayVerboseSettings();
+    }
+
+
     private void Load(string[] command, bool verbose = false)
     {
         if (command.Contains("-vb"))
@@ -113,21 +216,15 @@ public class VM(Kernel kernel) : IShell
         }
         
         string path = command[1];
-        var program = new List<(string path, int arrival, bool verbose)>
+        var program = new List<(string path, int arrival)>
         {
-            (path, -1, verbose)
+            (path, -1)
         };
-        Console.WriteLine("load request with verbose: " + verbose);
         kernel.SubmitPrograms(program);
     }
 
-    private void Execute(string[] command, bool verbose = false)
+    private void Execute(string[] command)
     {
-        if (command.Contains("-vb"))
-        {
-            Execute([.. command.Where(c => c != "-vb")], verbose: true);
-            return;
-        }
 
         if (command.Length < 3 || command.Length % 2 == 0)
         {
@@ -135,7 +232,7 @@ public class VM(Kernel kernel) : IShell
             return;
         }
 
-        var programs = new List<(string path, int arrival, bool verbose)>();
+        var programs = new List<(string path, int arrival)>();
 
         for (int i = 1; i < command.Length; i += 2)
         {
@@ -145,9 +242,8 @@ public class VM(Kernel kernel) : IShell
                 return;
             }
 
-            programs.Add((command[i], arrival, verbose));
+            programs.Add((command[i], arrival));
         }
-        Console.WriteLine("execute request with verbose: " + verbose);
         kernel.SubmitPrograms(programs);
     }
 
@@ -156,6 +252,12 @@ public class VM(Kernel kernel) : IShell
         if (command.Length == 1)
         {
             Console.WriteLine(osxUsage);
+            return;
+        }
+
+        if (command[1] == "update")
+        {
+            Reassemble();
             return;
         }
 
@@ -172,6 +274,30 @@ public class VM(Kernel kernel) : IShell
             asmFiles.Add((file, loaderAddress));
         }
 
+        Compile(asmFiles);
+    }
+
+    private void Reassemble()
+    {
+        var asmFiles = new List<(string file, int loaderAddress)>();
+        string[] files = { 
+            "adr.asm", "mov.asm", "str.asm", "strb.asm", "ldr.asm",
+            "ldrb.asm", "bx.asm", "b.asm", "bne.asm", "bgt.asm", 
+            "blt.asm", "beq.asm", "cmp.asm", "and.asm", "orr.asm", 
+            "eor.asm", "add.asm", "sub.asm", "mult.asm", "div.asm", "bl.asm"
+        };
+
+        for (int i = 1; i < files.Length; i++)
+        {
+            int loaderAddress = i*100;
+
+            asmFiles.Add((files[i], loaderAddress));
+        }
+        Compile(asmFiles);
+    }
+
+    private void Compile(List<(string file, int loaderAddress)> asmFiles)
+    {
         foreach (var asm in asmFiles)
         {
             var psi = new ProcessStartInfo

@@ -14,6 +14,7 @@ public class TrapManager
 
     public void HandleTrap(PCB PCB, int cpuIndex, INTRPT? interrupt = null)
     {
+        kernel.Log(VerboseFlags.Traps,VerboseLevel.Detailed, $"Trap {interrupt} from PID {PCB.PID}");
         switch (interrupt)
         {
             case INTRPT.Halt:
@@ -23,6 +24,7 @@ public class TrapManager
                 kernel.Fork(PCB, cpuIndex);
                 break;
             case INTRPT.Exit:
+                kernel.RecordTimeslice(PCB, cpuIndex);
                 kernel.Exit(PCB, GetRegister(cpuIndex, Reg.Z));
                 break;
             case INTRPT.INT10:

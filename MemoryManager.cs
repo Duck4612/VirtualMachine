@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Security.Cryptography;
 
 public class MemoryManager
 {
@@ -41,6 +42,7 @@ public class MemoryManager
 
     public void FreeMemory(int lowerBound, int upperBound)
     {
+        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, $"Freed [{lowerBound}-{upperBound}]");
         UsedMemoryRanges.Remove((lowerBound, upperBound));
     }
 
@@ -76,6 +78,7 @@ public class MemoryManager
             return false;
         }
 
+        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, $"Allocated [{lowerBound}-{upperBound}] for PID {PID}");
         UsedMemoryRanges.Add((lowerBound, upperBound));
         return true;
     }
@@ -109,6 +112,8 @@ public class MemoryManager
         }
 
         int end = start + size - 1;
+   
+        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, $"Allocated [{start}-{end}] for child of PID {parent.PID}");
 
         UsedMemoryRanges.Add((start, end));
         bounds = (start, end);
