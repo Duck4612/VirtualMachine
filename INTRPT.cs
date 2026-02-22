@@ -1,18 +1,14 @@
 ﻿public enum INTRPT
 {
     Halt = 0, //halt
-    Fork = 1, //fork
-    Wait = 2, //wait
-    Exit = 3,
+    Fork = 1, //fork -> puts created childs PID in Z of parent, 0 in Z of child, -1 in Z on failure
+    Wait = 2, //wait -> puts returning childs PID in R0 of parent
+    Exit = 3, //Exit
 
     
-    INT10 = 10, //halt
+    INT10 = 10,
     INT11 = 11, 
     INT12 = 12,
-
-    INT20 = 20, //fork
-    INT21 = 21, //wait
-    INT22 = 22, //exit
 
     Print0 = 30,
     Print1 = 31,

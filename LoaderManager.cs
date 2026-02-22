@@ -81,6 +81,7 @@ public class LoaderManager
         {
             kernel.LogProcess("Process " + nextPCB.PID + " loading");
             loader.LoadProgram(nextPCB, kernel.WriteToMemory);
+            kernel.CoreDump(nextPCB, VerboseLevel.Debug);
             kernel.SetStatus(nextPCB, ProgramStatus.Ready);
             nextPCB = kernel.GetNextJob();
         }

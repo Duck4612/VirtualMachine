@@ -1,13 +1,15 @@
 ﻿using System;
+using System.Text;
 
 public class ProcessQueue
 {
+    private string Name;
     public PCB Head { get; set; } = PCB.Null;
     public PCB Tail { get; set; } = PCB.Null;
     public int Count { get; set; } = 0;
-    public ProcessQueue()
+    public ProcessQueue(string name)
     {
-
+        Name = name;
     }
 
     public PCB Pop()
@@ -19,9 +21,24 @@ public class ProcessQueue
         return popped;
     }
 
+    private void DebugPrint()
+    {
+        var sb = new StringBuilder($"{Name}Queue: ");
+
+        var current = Head;
+        while (current != PCB.Null)
+        {
+            sb.Append(current.PID).Append(" -> ");
+            current = current.QueuePointer;
+        }
+
+        sb.Append("NULL");
+        Console.WriteLine(sb);
+    }
+
     public void Push(PCB PCB)
     {
-        PCB.PIDQueuePointer = PCB.Null;
+
         if (PCB == PCB.Null)
             return; // Don't add null PCB to the queue
         if (Tail == PCB.Null)
@@ -30,9 +47,10 @@ public class ProcessQueue
         }
         else
         {
-            Tail.PIDQueuePointer = PCB;
+            Tail.QueuePointer = PCB;
             Tail = PCB;
         }
+        Tail.QueuePointer = PCB.Null;
     }
 
     public void Remove(PCB PCB)
@@ -45,26 +63,26 @@ public class ProcessQueue
             return; // Queue is empty
         if (Head == PCB)
         {
-            Head = Head.PIDQueuePointer;
-            PCB.PIDQueuePointer = PCB.Null; // Clear the pointer of the removed PCB
+            Head = Head.QueuePointer;
+            PCB.QueuePointer = PCB.Null; // Clear the pointer of the removed PCB
             if (Head == PCB.Null)
                 Tail = PCB.Null; // Queue is now empty
-            PCB.PIDQueuePointer = PCB.Null;
+            PCB.QueuePointer = PCB.Null;
             return;
         }
         var currentPCB = Head;
         while (currentPCB != PCB.Null)
         {
-            if (currentPCB.PIDQueuePointer == PCB)
+            if (currentPCB.QueuePointer == PCB)
             {
-                currentPCB.PIDQueuePointer = PCB.PIDQueuePointer;
-                PCB.PIDQueuePointer = PCB.Null; // Clear the pointer of the removed PCB
+                currentPCB.QueuePointer = PCB.QueuePointer;
+                PCB.QueuePointer = PCB.Null; // Clear the pointer of the removed PCB
                 if (Tail == PCB)
                     Tail = currentPCB; // Update tail if needed
-                PCB.PIDQueuePointer = PCB.Null;
+                PCB.QueuePointer = PCB.Null;
                 return;
             }
-            currentPCB = currentPCB.PIDQueuePointer;
+            currentPCB = currentPCB.QueuePointer;
         }
     }
 }

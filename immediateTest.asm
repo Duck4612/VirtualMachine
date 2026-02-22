@@ -1,7 +1,0 @@
-hello .WORD 8
-hellos .WORD 8
-MVI R1 10
-MVI R1 100
-MVI R1 1000
-MVI R1 10000
-ADR R2 hellos

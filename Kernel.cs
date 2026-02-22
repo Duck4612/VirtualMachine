@@ -55,6 +55,7 @@ public class Kernel
         executionManager.Dispatch();
         executionManager.Execute();
         systemClock.IncrementTick();
+
     }
 
 
@@ -89,18 +90,21 @@ public class Kernel
     public void TerminationTrapResult(int i, ExecutionResult result) => executionManager.HandleExecutionResult(i, result);
     public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
     public void ProcessFault(PCB PCB, ErrorCode fault) => processManager.KillProcess(PCB, fault);
+    public void WaitForChild(PCB parent) => processManager.Wait(parent);
     
 
 
     //DiagnosticsManager API
     public void LogError(ErrorCode errorCode, int PID = 0) => diagnosticsManager.LogError(errorCode, PID);
     public void Log(VerboseFlags flag, VerboseLevel level, string message) => diagnosticsManager.Log(flag, level, message);
+
     public void LogProcess(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Process, level, message);
+    public void LogScheduler(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Scheduler, level, message);
     public void DumpReadyQueue(PCB head) => diagnosticsManager.DumpReadyQueue(head);
     public void DumpWaitQueue(PCB head) => diagnosticsManager.DumpWaitQueue(head);
     public void DumpJobQueue(PCB head) => diagnosticsManager.DumpJobQueue(head);
-    public void LogScheduler(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Scheduler, level, message);
-    public void CoreDump(PCB PCB) => diagnosticsManager.CoreDump(PCB);
+    public string MemoryDump(int lower, int upper) => diagnosticsManager.FormatMemoryDump(lower, upper);
+    public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed) => diagnosticsManager.CoreDump(PCB, level);
     public void ErrorDump(PCB PCB) => diagnosticsManager.ErrorDump(PCB);
     public void ErrorDump() => diagnosticsManager.ErrorDump();
     public void RecordTimeslice(PCB PCB, int cpuIndex) => diagnosticsManager.RecordTimeslice(PCB, cpuIndex);

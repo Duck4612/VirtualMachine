@@ -142,13 +142,16 @@ public class MemoryManager
             LogError(ErrorCode.InvalidMemoryRange); //bounds must match in length
             return;
         }
-
-        for (int offset = 0; offset <= copyFrom.end - copyFrom.start; offset++)
+        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, $"Copying {copyFrom.start}-{copyFrom.end} to {copyTo.start}-{copyTo.end}");
+        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, kernel.MemoryDump(copyFrom.start, copyFrom.end));
+        for (int i = copyFrom.start; i <= copyFrom.end; i++)
         {
-            byte value = ReadFromMemory(copyFrom.start + offset);
-            WriteToMemory(copyTo.start + offset, value);
+            var offset = (copyTo.start - copyFrom.start);
+            byte value = ReadFromMemory(i);
+            //Console.WriteLine($"Copying {value} from {i} to {i+offset}");
+            WriteToMemory(i + offset, value);
         }
-
+        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, kernel.MemoryDump(copyTo.start, copyTo.end));
     }
 
 }

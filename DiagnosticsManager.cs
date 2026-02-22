@@ -39,7 +39,7 @@ public class DiagnosticsManager
     public void EnableFlag(VerboseFlags flag)
     {
         EnabledFlags |= flag;
-        Console.WriteLine("Enabled " + flag + "verbose flag");
+        Console.WriteLine("Enabled " + flag + " verbose flag");
         Console.WriteLine($"Current verbose flags : {EnabledFlags}");
     }
 
@@ -194,35 +194,41 @@ public class DiagnosticsManager
     }
 
 
-    public void CoreDump(PCB pcb)
+    public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed)
     {
-        if (pcb == PCB.Null)
+        if (PCB == PCB.Null)
             return;
 
-        Log(VerboseFlags.Process, VerboseLevel.Detailed,
-            FormatCoreDumpHeader(pcb));
+        Log(VerboseFlags.Process, level,
+            FormatCoreDumpHeader(PCB));
 
-        Log(VerboseFlags.Memory, VerboseLevel.Detailed,
-            FormatMemoryDump(pcb));
+        Log(VerboseFlags.Memory, level,
+            FormatMemoryDump(PCB));
 
-        Log(VerboseFlags.Process, VerboseLevel.Detailed,
-            FormatRegisterDump(pcb));
+        Log(VerboseFlags.Process, level,
+            FormatRegisterDump(PCB));
     }
 
-    private string FormatCoreDumpHeader(PCB pcb)
+    private string FormatCoreDumpHeader(PCB PCB)
     {
-        return $"===== CORE DUMP PID {pcb.PID} =====";
+        return $"===== CORE DUMP PID {PCB.PID} =====";
     }
 
-    private string FormatMemoryDump(PCB pcb)
+    private string FormatMemoryDump(PCB PCB)
     {
+        int lower = PCB.addressLowerBound;
+        int upper = PCB.addressUpperBound;
+        return FormatMemoryDump(lower, upper);
+    }
+
+    public string FormatMemoryDump(int lower, int upper)
+    { 
         var sb = new StringBuilder();
         sb.AppendLine("---- Memory Dump ----");
 
-        int lower = pcb.addressLowerBound;
-        int upper = pcb.addressUpperBound;
 
-        int bytesPerLine = 8;
+
+        int bytesPerLine = 6;
 
         for (int addr = lower; addr <= upper; addr += bytesPerLine)
         {
@@ -243,11 +249,11 @@ public class DiagnosticsManager
     }
 
 
-    private string FormatRegisterDump(PCB pcb)
+    private string FormatRegisterDump(PCB PCB)
     {
         var sb = new StringBuilder();
-        for (int i = 0; i < pcb.registers.reg.Length; i++)
-            sb.Append($"{RegisterNames[i]}:{pcb.registers.reg[i]} ");
+        for (int i = 0; i < PCB.registers.reg.Length; i++)
+            sb.Append($"{RegisterNames[i]}:{PCB.registers.reg[i]} ");
 
         return sb.ToString();
     }
@@ -294,7 +300,7 @@ public class DiagnosticsManager
         while (current != PCB.Null)
         {
             sb.Append(current.PID).Append(" -> ");
-            current = current.PIDQueuePointer;
+            current = current.QueuePointer;
         }
 
         sb.Append("NULL");

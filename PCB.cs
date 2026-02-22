@@ -5,7 +5,7 @@ public class PCB //ProcessControlBlock
     public static readonly PCB Null = new PCB();
 
     //main constructor
-    public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "", bool verbose = false)
+    public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "")
     {
         this.PID = PID;
         status = ProgramStatus.New;
@@ -13,7 +13,6 @@ public class PCB //ProcessControlBlock
         addressUpperBound = loaderAddress + bSize - 1;
         registers = new Registers();
         this.path = path;
-        this.verbose = verbose;
         //These are 100% not correct
         //registers.reg[(int)Reg.SP] = addressUpperBound + 1; //stack grows downwards, so SP starts at upper limit + 1
         //registers.reg[(int)Reg.FP] = addressUpperBound + 1; //FP also starts at upper limit + 1
@@ -22,7 +21,6 @@ public class PCB //ProcessControlBlock
 
 
         registers.reg[(int)Reg.PC] = PC + loaderAddress;
-        this.verbose = verbose;
     }
 
     public PCB(int PID, PCB parent, (int lower,int upper) addressBounds)
@@ -34,18 +32,19 @@ public class PCB //ProcessControlBlock
 
         this.Parent = parent;
         registers = new Registers(parent.registers);
+        registers.reg[(int)Reg.PC] = addressLowerBound + parent.PC() - parent.addressLowerBound;
+        registers.reg[(int)Reg.Z] = 0;
         path = parent.path;
-        verbose = parent.verbose;
     }
 
     public int PC() => registers.reg[(int)Reg.PC];
-    public int Size() => addressUpperBound - addressLowerBound + 1;
-
+    public int Size() => addressUpperBound - addressLowerBound + 1; //converts from pcb stored info to osx header "bSize"
+    public int LoaderAddress() => addressLowerBound;    //converts from pcb stored info to osx header "loaderAddress"
+    
     public int PID; // 1 int
     public string path;
     public ProgramStatus status; // 1 int
-    public bool verbose; // 1 bool
-    public PCB PIDQueuePointer = PCB.Null; // 1 int
+    public PCB QueuePointer = PCB.Null; // 1 int
     public int addressLowerBound;
     public int addressUpperBound; // 2 ints (maybe could be bytes?)
     public Registers registers; //R1, R2, R3, R4, R5, SP, FP, SL, Z, SB, PC 11 ints

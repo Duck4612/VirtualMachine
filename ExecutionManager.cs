@@ -3,15 +3,6 @@ using static System.Net.Mime.MediaTypeNames;
 
 public class ExecutionManager
 {
-    //RunPrograms()
-
-    //Handling ExecutionResult
-
-    //Calling dispatcher
-
-    //CPU state transitions
-
-    //Updating status
     private readonly Kernel kernel;
     private readonly Scheduler scheduler;
     private readonly Dispatcher dispatcher;
