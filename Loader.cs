@@ -38,9 +38,9 @@ public class Loader
         using var reader = new BinaryReader(fs, Encoding.ASCII);
 
         fs.Seek(HeaderSize, SeekOrigin.Begin);
-        for (int i = 0; i < PCB.addressUpperBound - PCB.addressLowerBound + 1; i++)
+        for (int i = 0; i < PCB.registers.SL; i++)
         {
-            writeMemory(PCB.addressLowerBound + i, reader.ReadByte());
+            writeMemory(PCB.registers.BR + i, reader.ReadByte());
         }
     }
 }

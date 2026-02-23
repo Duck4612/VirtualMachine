@@ -108,14 +108,11 @@ public class ProcessManager
             LogError(errorCode.Value, PCB.PID);
         }
 
-
         kernel.CoreDump(PCB);
         kernel.ErrorDump(PCB);
         
-
-
         processTable.Remove(PCB.PID);
-        kernel.FreeMemory(PCB.addressLowerBound, PCB.addressUpperBound);
+        kernel.FreeMemory(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL-1);
     }
 
     public PCB PCBFromName(string programName)
@@ -197,9 +194,8 @@ public class ProcessManager
         if (child == PCB.Null) 
             return -1;
 
-        kernel.CopyMemory((parent.addressLowerBound, parent.addressUpperBound), childMemoryBounds);
+        kernel.CopyMemory((parent.registers.BR, parent.registers.BR + parent.registers.SL - 1), childMemoryBounds);
 
-        child.registers.reg[(int)Reg.Z] = 0;
         SetChildPCBPointers(child);
         child.status = ProgramStatus.Ready;
         RegisterProcess(child, readyQueue);
@@ -240,7 +236,7 @@ public class ProcessManager
                 parent.IsWaitingForChild = false;
 
                 // Return child's PID to parent
-                parent.registers.reg[(int)Reg.Z] = PCB.PID;
+                parent.registers[(int)Reg.Z] = PCB.PID;
                 SetStatus(parent, ProgramStatus.Ready);
                 readyQueue.Push(parent);
             }
@@ -260,7 +256,7 @@ public class ProcessManager
         jobQueue.Remove(PCB);
         readyQueue.Remove(PCB);
         waitQueue.Remove(PCB);
-        kernel.FreeMemory(PCB.addressLowerBound, PCB.addressUpperBound);
+        kernel.FreeMemory(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL - 1);
 
         RemoveFromParentChildList(PCB);
 

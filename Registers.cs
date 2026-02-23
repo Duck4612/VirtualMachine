@@ -53,5 +53,5 @@
     public int SB { get => set[(int)Reg.SB]; set => set[(int)Reg.SB] = value; }
     public int PC { get => set[(int)Reg.PC]; set => set[(int)Reg.PC] = value; }
     public int BR { get => set[(int)Reg.BR]; set => set[(int)Reg.BR] = value; }
-    public int IP { get => set[(int)Reg.IR]; set => set[(int)Reg.IR] = value; }
+    public int IR { get => set[(int)Reg.IR]; set => set[(int)Reg.IR] = value; }
 }

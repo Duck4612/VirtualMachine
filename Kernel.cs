@@ -103,7 +103,7 @@ public class Kernel
     public void DumpReadyQueue(PCB head) => diagnosticsManager.DumpReadyQueue(head);
     public void DumpWaitQueue(PCB head) => diagnosticsManager.DumpWaitQueue(head);
     public void DumpJobQueue(PCB head) => diagnosticsManager.DumpJobQueue(head);
-    public string MemoryDump(int lower, int upper) => diagnosticsManager.FormatMemoryDump(lower, upper);
+    public string MemoryDump(int lower, int upper) => diagnosticsManager.DumpMemoryRange(lower, upper);
     public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed) => diagnosticsManager.CoreDump(PCB, level);
     public void ErrorDump(PCB PCB) => diagnosticsManager.ErrorDump(PCB);
     public void ErrorDump() => diagnosticsManager.ErrorDump();

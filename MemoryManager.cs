@@ -9,7 +9,7 @@ public class MemoryManager
     private readonly int upperMemoryBounds;
     private readonly List<(int lowerBound, int upperBound)> UsedMemoryRanges;
     private readonly int childStartRange = 5000;
-    private readonly int childEndRange = 8000;
+    private readonly int childEndRange = 7999;
     public MemoryManager(Kernel kernel, MainMemory memory)
     {
         this.kernel = kernel;
@@ -102,16 +102,13 @@ public class MemoryManager
 
     public bool AllocateMemoryForFork(PCB parent, out (int start, int end) bounds)
     {
-        int size = parent.Size();
-        int start = ForkStartBounds(size);
-
+        int start = ForkStartBounds(parent.registers.SL);
+        int end = start + parent.registers.SL - 1;
         if (start == -1)
         {
             bounds = (-1, -1);
             return false;
         }
-
-        int end = start + size - 1;
    
         kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, $"Allocated [{start}-{end}] for child of PID {parent.PID}");
 
@@ -124,7 +121,7 @@ public class MemoryManager
 
     private int ForkStartBounds(int size)
     {
-        for (int i  = childStartRange; i < childEndRange; i++)
+        for (int i  = childStartRange; i <= childEndRange - size; i++)
         {
             if (!MemoryOverlap(i, i + size))
             {
@@ -143,15 +140,14 @@ public class MemoryManager
             return;
         }
         kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, $"Copying {copyFrom.start}-{copyFrom.end} to {copyTo.start}-{copyTo.end}");
-        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, kernel.MemoryDump(copyFrom.start, copyFrom.end));
+        
         for (int i = copyFrom.start; i <= copyFrom.end; i++)
         {
             var offset = (copyTo.start - copyFrom.start);
             byte value = ReadFromMemory(i);
-            //Console.WriteLine($"Copying {value} from {i} to {i+offset}");
+            
             WriteToMemory(i + offset, value);
         }
-        kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, kernel.MemoryDump(copyTo.start, copyTo.end));
     }
 
 }

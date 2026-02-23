@@ -7,7 +7,7 @@
     public CPU(MainMemory memory)
     {
         this.memory = memory;
-        interpreter = new Interpreter(this, memory.Read, memory.Write); //make pc logical instead of physical
+        interpreter = new Interpreter(this, (int pc) => memory.Read(pc + Registers.BR), (int pc, byte value) => memory.Write(pc + Registers.BR, value)); //make pc logical instead of physical
     }
 
     private Registers Registers = new();

@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Diagnostics;
 using System.Reflection.Emit;
+using System.Security.Cryptography;
 using System.Text;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
+//make a "infoblock" constructor
 public class DiagnosticsManager
 {
     private readonly Kernel kernel;
@@ -14,7 +17,8 @@ public class DiagnosticsManager
     //[QUEUE] ReadyQueue: 3 -> 4 -> 5
     public VerboseLevel CurrentLevel { get; set; }
     public VerboseFlags EnabledFlags { get; set; }
-
+    private readonly List<ExecutionSlice> timeline = [];
+    private readonly string[] RegisterNames = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC", "BR", "IR" };
 
     public DiagnosticsManager(Kernel kernel)
 	{
@@ -24,11 +28,8 @@ public class DiagnosticsManager
         EnabledFlags = VerboseFlags.Process;
     }
 
-    private readonly List<ExecutionSlice> timeline = new();
 
-    private readonly string[] RegisterNames = {"R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC"};
-
-
+    //================= Verbose Functions =============================
     public void DisplayVerboseSettings()
     {
         Console.WriteLine("=== Verbose Settings ===");
@@ -69,17 +70,10 @@ public class DiagnosticsManager
         Console.WriteLine($"Verbose level set to {level}");
     }
 
-    public void LogError(ErrorCode errorCode, int PID = 0)
-    {
-        if (!errors.ContainsKey(PID))
-            errors[PID] = new();
+    //================================================================
 
-        errors[PID].Add(errorCode);
 
-        Log(VerboseFlags.Process, VerboseLevel.Info,
-            $"ERROR PID={PID} Code={errorCode}");
-    }
-
+    //============== Log Message Functions ===========================
     public void Log(VerboseFlags flag, VerboseLevel level, string message)
     {
         if ((EnabledFlags & flag) == 0)
@@ -87,8 +81,12 @@ public class DiagnosticsManager
 
         if (level > CurrentLevel)
             return;
-
-        Console.WriteLine(Format(flag, level, message));
+        var logMessage = FormatLogMessage(flag, level, message);
+        Console.WriteLine(logMessage);
+    }
+    private string FormatLogMessage(VerboseFlags flag, VerboseLevel level, string message)
+    {
+        return $"[{kernel.TickCount(),4}] [{FlagLabel(flag),-6}] [{level,-8}] {message}";
     }
 
     private string FlagLabel(VerboseFlags flag)
@@ -105,81 +103,89 @@ public class DiagnosticsManager
         };
     }
 
-    private string Format(VerboseFlags flag, VerboseLevel level, string message)
+    //===================================================================
+
+    //================== Block Message Functions ========================
+    private string FormatBlockMessage(string title, string body, char bufferChar = '=')
     {
-        return $"[{kernel.TickCount(),4}] [{FlagLabel(flag),-6}] [{level,-8}] {message}";
+        var sb = new StringBuilder();
+        sb.Append(FormatBlockMessageHeader(title, bufferChar));
+        sb.Append(body);
+        sb.Append(FormatBlockMessageFooter(title, bufferChar));
+
+        return sb.ToString();
     }
 
-
-    public void RecordTimeslice(PCB PCB, int cpuIndex)
+    private string FormatBlockMessageHeader(string Title, char bufferChar = '=')
     {
-        int now = kernel.TickCount();
-        timeline.Add(new ExecutionSlice(PCB.PID, PCB.LastStartRunTime, now, cpuIndex));
+        int totalLengthMinimum = 50;
+        int bufferLength = (totalLengthMinimum - Title.Length) / 2;
+        string sideString = new(bufferChar, bufferLength);
+        return $"\n{sideString} {Title} {sideString}\n";
     }
 
-
-    public void PrintGanttChartold()
+    private string FormatBlockMessageFooter(string Title, char bufferChar = '=')
     {
-        Console.WriteLine("\n===== GANTT CHART =====");
-
-        foreach (var slice in timeline.OrderBy(s => s.Start))
-        {
-            Console.WriteLine($"PID {slice.PID,-3} | {slice.Start,3} -> {slice.End,3}");
-        }
-
-        Console.WriteLine("=======================\n");
+        var header = FormatBlockMessageHeader(Title);
+        var footer = new string(bufferChar, header.Length - 2);
+        return $"\n{footer}";
     }
 
-    public void GanttChart() => PrintGanttChart(timeline.OrderBy(s => s.Start).ToList());
-    public void PrintGanttChart(List<ExecutionSlice> records)
+    //============================================================================
+
+    //==================== Block Message Body Functions ==========================
+
+    public void GanttChart() => Console.WriteLine(GanttChartBlock(timeline.OrderBy(s => s.Start).ToList()));
+    public string GanttChartBlock(List<ExecutionSlice> records)
     {
-        
+        var title = "GANTT CHART";
+        var body = GanttChartBody(timeline.OrderBy(s => s.Start).ToList());
+        var message = FormatBlockMessage(title, body);
+        return message;
+    }
+    private string GanttChartBody(List<ExecutionSlice> records)
+    {
         if (records == null || records.Count == 0)
         {
-            Console.WriteLine("No execution data.");
-            return;
+            return "No execution data.";
         }
 
         int globalStart = records.Min(r => r.Start);
         int globalEnd = records.Max(r => r.End);
 
-        Console.WriteLine("\n===== GANTT CHART =====\n");
-
-        // Timeline header
-        Console.Write($"{globalStart} ");
-        Console.Write(new string('-', (globalEnd - globalStart + 1)));
-        Console.WriteLine($" {globalEnd}\n");
+        var ganttChartBody = $"{globalStart} ";
+        ganttChartBody += new string('-', (globalEnd - globalStart + 1));
+        ganttChartBody += $" {globalEnd}\n\n";
 
         foreach (var r in records.OrderBy(r => r.PID))
         {
-            Console.Write($"PID {r.PID,-3} | ");
-
-            // Spaces before this process starts
             int offset = r.Start - globalStart;
-            Console.Write(new string(' ', offset));
-
-            // Blocks for execution (inclusive interval!)
             int duration = r.End - r.Start + 1;
-            Console.Write(new string('█', duration));
-
-            Console.WriteLine();
+            ganttChartBody += $"PID {r.PID,-3} | ";
+            ganttChartBody += new string(' ', offset);
+            ganttChartBody += new string('█', duration);
+            ganttChartBody += "\n";
         }
-
-        Console.WriteLine("\n=======================\n");
+        return ganttChartBody;
+    }
+    public void SchedulingStats(IEnumerable<PCB> processes) => Console.WriteLine(SchedulingStatsBlock(processes));
+    private string SchedulingStatsBlock(IEnumerable<PCB> processes)
+    {
+        var title = "SCHEDULING STATS";
+        var body = SchedulingStatsBody(processes);
+        var message = FormatBlockMessage(title, body);
+        return message;
     }
 
-
-
-    public void PrintSchedulingStats(IEnumerable<PCB> processes)
+    private string SchedulingStatsBody(IEnumerable<PCB> processes)
     {
-        Console.WriteLine("\n===== SCHEDULING STATS =====");
-
+        var schedulingStats = "";
         foreach (var pcb in processes)
         {
             int turnaround = pcb.CompletionTime - pcb.ArrivalTime;
             int response = pcb.StartTime - pcb.ArrivalTime;
-           
-            Console.WriteLine(
+
+            schedulingStats +=
                 $"PID {pcb.PID,-3} | " +
                 $"Arrival: {pcb.ArrivalTime,-3} | " +
                 $"Start: {pcb.StartTime,-3} | " +
@@ -187,105 +193,131 @@ public class DiagnosticsManager
                 $"Run: {pcb.TotalRunTime,-3} | " +
                 $"Wait: {pcb.TotalWaitTime,-3} | " +
                 $"Response: {response,-3} | " +
-                $"Turnaround: {turnaround,-3}");
+                $"Turnaround: {turnaround,-3}\n";
         }
-
-        Console.WriteLine("============================\n");
+        return schedulingStats;
     }
-
-
-    public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed)
+    public void MemoryDump(PCB PCB) => Console.WriteLine(MemoryDumpBlock(PCB));
+    private string MemoryDumpBlock(PCB PCB)
     {
-        if (PCB == PCB.Null)
-            return;
-
-        Log(VerboseFlags.Process, level,
-            FormatCoreDumpHeader(PCB));
-
-        Log(VerboseFlags.Memory, level,
-            FormatMemoryDump(PCB));
-
-        Log(VerboseFlags.Process, level,
-            FormatRegisterDump(PCB));
+        var title = $"Memory Dump PID: 0";
+        if (PCB != PCB.Null)
+        {
+            title = $"Memory Dump PID: {PCB.PID} ({PCB.path})";
+        }
+        var body = MemoryDumpBody(PCB);
+        var message = FormatBlockMessage(title, body, bufferChar: '-');
+        return message;
     }
 
-    private string FormatCoreDumpHeader(PCB PCB)
+    private string MemoryDumpBody(PCB PCB)
     {
-        return $"===== CORE DUMP PID {PCB.PID} =====";
-    }
-
-    private string FormatMemoryDump(PCB PCB)
-    {
-        int lower = PCB.addressLowerBound;
-        int upper = PCB.addressUpperBound;
-        return FormatMemoryDump(lower, upper);
-    }
-
-    public string FormatMemoryDump(int lower, int upper)
-    { 
         var sb = new StringBuilder();
-        sb.AppendLine("---- Memory Dump ----");
+        int lowerPhyscial = PCB.registers.BR;
+        int instrPhysical = PCB.registers.BR + PCB.registers.IR;
+        int upperPhysical = PCB.registers.BR + PCB.registers.SL - 1;
+        sb.Append(DumpMemoryRange(lowerPhyscial, instrPhysical - 1, 4));
+        sb.Append(DumpMemoryRange(instrPhysical, upperPhysical));
+        return sb.ToString();
+    }
 
-
-
-        int bytesPerLine = 6;
-
+    public string DumpMemoryRange(int lower, int upper, int bytesPerLine = 6)
+    {
+        var sb = new StringBuilder();
         for (int addr = lower; addr <= upper; addr += bytesPerLine)
         {
             sb.Append($"[{addr,5}] ");
-
             for (int offset = 0; offset < bytesPerLine && addr + offset <= upper; offset++)
             {
                 byte value = kernel.ReadFromMemory(addr + offset);
                 sb.Append($"{value,3} ");
             }
-
             sb.AppendLine();
         }
-
-        sb.AppendLine("---------------------");
-
-        return sb.ToString();
-    }
-
-
-    private string FormatRegisterDump(PCB PCB)
-    {
-        var sb = new StringBuilder();
-        for (int i = 0; i < PCB.registers.reg.Length; i++)
-            sb.Append($"{RegisterNames[i]}:{PCB.registers.reg[i]} ");
-
         return sb.ToString();
     }
 
     public void ErrorDump() => ErrorDump(PCB.Null);
-    public void ErrorDump(PCB PCB)
+    public void ErrorDump(PCB PCB) => Log(VerboseFlags.Process, VerboseLevel.Info, ErrorDumpBlock(PCB));
+    private string ErrorDumpBlock(PCB PCB)
+    {
+        var title = $"ERROR DUMP PID: 0";
+        if (PCB != PCB.Null)
+        {
+            title = $"ERROR DUMP PID: {PCB.PID} ({ PCB.path})";
+        }
+
+        var body = ErrorDumpBody(PCB);
+        var message = FormatBlockMessage(title, body, bufferChar: '=');
+        return message;
+    }
+    public string ErrorDumpBody(PCB PCB)
     {
         var pid = PCB.PID;
         if (PCB == PCB.Null)
         {
             pid = 0;
         }
-        Log(VerboseFlags.Process, VerboseLevel.Info,
-            $"======== ERROR DUMP PID: {pid} ({PCB.path}) ========");
 
         if (!errors.TryGetValue(pid, out var list) || list.Count == 0)
         {
-            Log(VerboseFlags.Process, VerboseLevel.Info,
-                $"No recorded errors.");
-            Log(VerboseFlags.Process, VerboseLevel.Info,
-                $"=============================================");
-            return;
+            return $"No recorded errors.";
         }
+
+        var errorDumpMessage = "";
 
         foreach (var error in list)
         {
-            Log(VerboseFlags.Process, VerboseLevel.Info,
-                $"ERROR: {error}");
+            errorDumpMessage += $"ERROR: {error}\n";   //refactor for errors to include the timestamp of when they happened
         }
 
-        Log(VerboseFlags.Process, VerboseLevel.Info,
-            $"=============================================");
+        return errorDumpMessage;
+    }
+
+    //============================================================================
+
+
+    //====================== Record Keeping =======================================
+    public void LogError(ErrorCode errorCode, int PID = 0)
+    {
+        if (!errors.ContainsKey(PID))
+            errors[PID] = new();
+
+        errors[PID].Add(errorCode);
+
+        Log(VerboseFlags.Process, VerboseLevel.Info,    //add and Error verboseflag
+            $"ERROR PID={PID} Code={errorCode}");       //add time logging with this
+    }
+
+    public void RecordTimeslice(PCB PCB, int cpuIndex)
+    {
+        int now = kernel.TickCount();
+        timeline.Add(new ExecutionSlice(PCB.PID, PCB.LastStartRunTime, now, cpuIndex));
+    }
+
+    //==================================================================================
+
+    public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed)
+    {
+        if (PCB == PCB.Null)
+            return;
+
+        var message = MemoryDumpBlock(PCB);
+        message += "\n";
+        message += RegisterDumpBlock(PCB);
+
+        Log(VerboseFlags.Process, level,
+            FormatBlockMessage($"CORE DUMP PID {PCB.PID}", message,'*'));
+    }
+
+    private string RegisterDumpBlock(PCB PCB)
+    {
+        var sb = new StringBuilder();
+        sb.Append(FormatBlockMessageHeader("Register Dump", '-'));
+        for (int i = 0; i < Registers.Length; i++)
+            sb.Append($"{RegisterNames[i]}:{PCB.registers[i]} ");
+
+        return sb.ToString();
     }
 
     public void DumpReadyQueue(PCB head) => DumpQueue(head, "Ready");
