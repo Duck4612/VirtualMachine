@@ -2,52 +2,32 @@
 
 public class PCB //ProcessControlBlock
 {
-    public static readonly PCB Null = new PCB();
+    public static readonly PCB Null = new PCB(-1, -1, -1, -1, "", 0);
 
     //main constructor
-    public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "")
+    public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "", int stackSize = 0)
     {
         this.PID = PID;
         status = ProgramStatus.New;
-        addressLowerBound = loaderAddress;
-        addressUpperBound = loaderAddress + bSize - 1;
-        registers = new Registers();
+        registers = new Registers(bSize, PC, loaderAddress, stackSize);
         this.path = path;
-        //These are 100% not correct
-        //registers.reg[(int)Reg.SP] = addressUpperBound + 1; //stack grows downwards, so SP starts at upper limit + 1
-        //registers.reg[(int)Reg.FP] = addressUpperBound + 1; //FP also starts at upper limit + 1
-        //registers.reg[(int)Reg.SL] = bSize; //SL starts at lower limit
-        //registers.reg[(int)Reg.SB] = loaderAddress; //SB starts at lower limit
-
-
-        registers.reg[(int)Reg.PC] = PC + loaderAddress;
     }
 
     public PCB(int PID, PCB parent, (int lower,int upper) addressBounds)
     {
         this.PID = PID;
         status = ProgramStatus.New;
-        addressLowerBound = addressBounds.lower;
-        addressUpperBound = addressBounds.upper;
 
         this.Parent = parent;
-        registers = new Registers(parent.registers);
-        registers.reg[(int)Reg.PC] = addressLowerBound + parent.PC() - parent.addressLowerBound;
-        registers.reg[(int)Reg.Z] = 0;
+        registers = new Registers(parent.registers, addressBounds.lower);
         path = parent.path;
     }
-
-    public int PC() => registers.reg[(int)Reg.PC];
-    public int Size() => addressUpperBound - addressLowerBound + 1; //converts from pcb stored info to osx header "bSize"
-    public int LoaderAddress() => addressLowerBound;    //converts from pcb stored info to osx header "loaderAddress"
     
     public int PID; // 1 int
     public string path;
     public ProgramStatus status; // 1 int
     public PCB QueuePointer = PCB.Null; // 1 int
-    public int addressLowerBound;
-    public int addressUpperBound; // 2 ints (maybe could be bytes?)
-    public Registers registers; //R1, R2, R3, R4, R5, SP, FP, SL, Z, SB, PC 11 ints
+    public Registers registers; //R0, R1, R2, R3, R4, R5, SP, FP, SL, Z, SB, PC, BR, IR 14 ints
     public PCB Parent { get; set; } = PCB.Null;
     public PCB FirstChild { get; set; } = PCB.Null;
     public PCB NextSibling { get; set; } = PCB.Null;
