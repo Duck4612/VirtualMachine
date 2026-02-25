@@ -1,1 +1,1 @@
-﻿public record ExecutionSlice(int PID, int Start, int End, int cpuIndex = 0);
+﻿public record ExecutionSlice(int PID, int Start, int End, int CPUIndex = 0);

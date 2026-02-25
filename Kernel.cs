@@ -69,14 +69,14 @@ public class Kernel
     public byte ReadFromMemory(int address) => memoryManager.ReadFromMemory(address);
     public bool AllocateMemory(int lowerBound, int upperBound) => memoryManager.AllocateMemory(lowerBound, upperBound);
     public bool AllocateMemoryForFork(PCB parent, out (int, int) bounds) => memoryManager.AllocateMemoryForFork(parent, out bounds);
-    public void CopyMemory((int,int) copyFrom, (int,int) copyTo) => memoryManager.CopyMemory(copyFrom, copyTo);
+    public bool CopyMemory((int,int) copyFrom, (int,int) copyTo, int PID = 0) => memoryManager.CopyMemory(copyFrom, copyTo, PID);
     public void FreeMemory(int lowerBound, int upperBound) => memoryManager.FreeMemory(lowerBound, upperBound);
 
     //SystemClock API
     public int TickCount() => systemClock.TickCount;
 
     //TrapManager API
-    public void HandleTrap(PCB PCB, int cpuIndex, INTRPT? interrupt = null) => trapManager.HandleTrap(PCB, cpuIndex, interrupt);
+    public void HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt) => trapManager.HandleTrap(PCB, cpuIndex, interrupt);
 
 
     //ProcessManager API
@@ -89,13 +89,13 @@ public class Kernel
     public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
     public void TerminationTrapResult(int i, ExecutionResult result) => executionManager.HandleExecutionResult(i, result);
     public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
-    public void ProcessFault(PCB PCB, ErrorCode fault) => processManager.KillProcess(PCB, fault);
+    public void ProcessFault(PCB PCB, ErrorCode fault, string? errorMessage) => processManager.KillProcess(PCB, fault, errorMessage);
     public void WaitForChild(PCB parent) => processManager.Wait(parent);
     
 
 
     //DiagnosticsManager API
-    public void LogError(ErrorCode errorCode, int PID = 0) => diagnosticsManager.LogError(errorCode, PID);
+    public void LogError(ErrorCode errorCode, int PID = 0, string? message = null) => diagnosticsManager.LogError(errorCode, PID, message);
     public void Log(VerboseFlags flag, VerboseLevel level, string message) => diagnosticsManager.Log(flag, level, message);
 
     public void LogProcess(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Process, level, message);
@@ -108,11 +108,16 @@ public class Kernel
     public void ErrorDump(PCB PCB) => diagnosticsManager.ErrorDump(PCB);
     public void ErrorDump() => diagnosticsManager.ErrorDump();
     public void RecordTimeslice(PCB PCB, int cpuIndex) => diagnosticsManager.RecordTimeslice(PCB, cpuIndex);
+    public void RecordSchedulingStats(PCB PCB) => diagnosticsManager.RecordSchedulingStats(PCB);
     public void DisplayVerboseSettings() => diagnosticsManager.DisplayVerboseSettings();
     public void EnableVerboseFlag(VerboseFlags flag) => diagnosticsManager.EnableFlag(flag);
     public void DisableVerboseFlag(VerboseFlags flag) => diagnosticsManager.DisableFlag(flag);
     public void SetVerboseLevel(VerboseLevel level) => diagnosticsManager.SetVerboseLevel(level);
     public void PrintGanttChart() => diagnosticsManager.GanttChart();
+    public void ClearGanttRecords() => diagnosticsManager.ClearGanttRecords();
+    public void PrintSchedulingStats() => diagnosticsManager.SchedulingStats();
+    public void ClearSchedulingRecords() => diagnosticsManager.ClearSchedulingRecords();
+
 
     //LoaderManager API
     public void SubmitPrograms(List<(string path, int arrival)> programs) => loaderManager.SubmitPrograms(programs);

@@ -3,17 +3,18 @@
     public bool Success { get; }
     public LoadInfo? Info { get; }
     public ErrorCode? Error { get; }
-
-    private LoadResult(bool success, LoadInfo? info, ErrorCode? error)
+    public string? ErrorMessage { get; }
+    private LoadResult(bool success, LoadInfo? info, ErrorCode? error = null, string? message = null)
     {
         Success = success;
         Info = info;
         Error = error;
+        ErrorMessage = message;
     }
 
     public static LoadResult Ok(LoadInfo info)
-        => new(true, info, null);
+        => new(true, info);
 
-    public static LoadResult Fail(ErrorCode error)
-        => new(false, null, error);
+    public static LoadResult Fail(ErrorCode error, string? message)
+        => new(false, null, error, message);
 }

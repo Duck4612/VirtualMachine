@@ -8,6 +8,6 @@ MVI R0 100		;set R0 to 100
 SWI 30			;print R0 interrupt
 SWI 0			;halt
 CHILD MVI R0 20		;set child R0 to 20
-SWI 30			;print R0 interrupt
+SWI 30 			;print R0 interrupt
 SWI 3			;exit child
 

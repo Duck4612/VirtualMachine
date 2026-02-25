@@ -1,20 +1,11 @@
-﻿using System;
-using System.Diagnostics;
-using System.Reflection.Emit;
-using System.Security.Cryptography;
-using System.Text;
-using static System.Runtime.InteropServices.JavaScript.JSType;
+﻿using System.Text;
 
-//make a "infoblock" constructor
 public class DiagnosticsManager
 {
     private readonly Kernel kernel;
-    private readonly Dictionary<int, List<ErrorCode>> errors;
+    private readonly Dictionary<int, List<ErrorInfo>> errors;
+    private readonly Dictionary<int, SchedulingStats> schedulingStats;
 
-    //[MEMORY] PID=3 Allocated[1000 - 1200]
-    //[SCHED] Switching 3 -> 4
-    //[PROC] PID=5 exited with code 0
-    //[QUEUE] ReadyQueue: 3 -> 4 -> 5
     public VerboseLevel CurrentLevel { get; set; }
     public VerboseFlags EnabledFlags { get; set; }
     private readonly List<ExecutionSlice> timeline = [];
@@ -24,6 +15,7 @@ public class DiagnosticsManager
 	{
         this.kernel = kernel;
         errors = new();
+        schedulingStats = new();
         CurrentLevel = VerboseLevel.Info;
         EnabledFlags = VerboseFlags.Process;
     }
@@ -55,8 +47,8 @@ public class DiagnosticsManager
 
         if (EnabledFlags == VerboseFlags.All)
         {
-            EnabledFlags = VerboseFlags.Scheduler | VerboseFlags.Process | VerboseFlags.Memory | VerboseFlags.Traps 
-                                                  | VerboseFlags.CPU | VerboseFlags.Queues | VerboseFlags.Syscalls;
+            EnabledFlags = VerboseFlags.Scheduler | VerboseFlags.Process | VerboseFlags.Memory | VerboseFlags.Trap 
+                                                  | VerboseFlags.CPU | VerboseFlags.Queue | VerboseFlags.Error;
         }
 
         EnabledFlags &= ~flag;
@@ -96,9 +88,10 @@ public class DiagnosticsManager
             VerboseFlags.Process => "PROC",
             VerboseFlags.Memory => "MEM",
             VerboseFlags.Scheduler => "SCHED",
-            VerboseFlags.Queues => "QUEUE",
-            VerboseFlags.Traps => "TRAP",
+            VerboseFlags.Queue => "QUEUE",
+            VerboseFlags.Trap => "TRAP",
             VerboseFlags.CPU => "CPU",
+
             _ => flag.ToString().ToUpper()
         };
     }
@@ -146,52 +139,79 @@ public class DiagnosticsManager
     private string GanttChartBody(List<ExecutionSlice> records)
     {
         if (records == null || records.Count == 0)
-        {
             return "No execution data.";
-        }
 
         int globalStart = records.Min(r => r.Start);
         int globalEnd = records.Max(r => r.End);
+        int totalWidth = globalEnd - globalStart + 1;
 
-        var ganttChartBody = $"{globalStart} ";
-        ganttChartBody += new string('-', (globalEnd - globalStart + 1));
-        ganttChartBody += $" {globalEnd}\n\n";
+        var sb = new StringBuilder();
 
-        foreach (var r in records.OrderBy(r => r.PID))
+        // Header timeline
+        sb.Append($"{globalStart} ");
+        sb.Append(new string('-', totalWidth));
+        sb.AppendLine($" {globalEnd}");
+        sb.AppendLine();
+
+        // Group by PID
+        var grouped = records
+            .GroupBy(r => r.PID)
+            .OrderBy(g => g.Key);
+
+        foreach (var group in grouped)
         {
-            int offset = r.Start - globalStart;
-            int duration = r.End - r.Start + 1;
-            ganttChartBody += $"PID {r.PID,-3} | ";
-            ganttChartBody += new string(' ', offset);
-            ganttChartBody += new string('█', duration);
-            ganttChartBody += "\n";
+            int pid = group.Key;
+
+            // Base timeline buffer for this PID
+            char[] timeline = new char[totalWidth];
+            Array.Fill(timeline, ' ');
+
+            // Fill disjoint slices
+            foreach (var slice in group)
+            {
+                int offset = slice.Start - globalStart;
+                int duration = slice.End - slice.Start + 1;
+
+                for (int i = 0; i < duration; i++)
+                {
+                    int index = offset + i;
+                    if (index >= 0 && index < totalWidth)
+                        timeline[index] = '█';
+                }
+            }
+
+            sb.Append($"PID {pid,-3} | ");
+            sb.AppendLine(new string(timeline));
         }
-        return ganttChartBody;
+
+        return sb.ToString();
     }
-    public void SchedulingStats(IEnumerable<PCB> processes) => Console.WriteLine(SchedulingStatsBlock(processes));
-    private string SchedulingStatsBlock(IEnumerable<PCB> processes)
+
+    public void SchedulingStats() => Console.WriteLine(SchedulingStatsBlock(schedulingStats));
+    private string SchedulingStatsBlock(Dictionary<int, SchedulingStats> stats)
     {
         var title = "SCHEDULING STATS";
-        var body = SchedulingStatsBody(processes);
+        var body = SchedulingStatsBody(stats);
         var message = FormatBlockMessage(title, body);
         return message;
     }
 
-    private string SchedulingStatsBody(IEnumerable<PCB> processes)
+    private string SchedulingStatsBody(Dictionary<int, SchedulingStats> stats)
     {
         var schedulingStats = "";
-        foreach (var pcb in processes)
+        foreach (var PID in stats.Keys)
         {
-            int turnaround = pcb.CompletionTime - pcb.ArrivalTime;
-            int response = pcb.StartTime - pcb.ArrivalTime;
+            var stat = stats[PID];
+            int turnaround = stat.Completion - stat.Arrival;
+            int response = stat.Start - stat.Arrival;
 
             schedulingStats +=
-                $"PID {pcb.PID,-3} | " +
-                $"Arrival: {pcb.ArrivalTime,-3} | " +
-                $"Start: {pcb.StartTime,-3} | " +
-                $"Completion: {pcb.CompletionTime,-3} | " +
-                $"Run: {pcb.TotalRunTime,-3} | " +
-                $"Wait: {pcb.TotalWaitTime,-3} | " +
+                $"PID {PID,-3} | " +
+                $"Arrival: {stat.Arrival,-3} | " +
+                $"Start: {stat.Start,-3} | " +
+                $"Completion: {stat.Completion,-3} | " +
+                $"Run: {stat.Run,-3} | " +
+                $"Wait: {stat.Wait,-3} | " +
                 $"Response: {response,-3} | " +
                 $"Turnaround: {turnaround,-3}\n";
         }
@@ -200,11 +220,7 @@ public class DiagnosticsManager
     public void MemoryDump(PCB PCB) => Console.WriteLine(MemoryDumpBlock(PCB));
     private string MemoryDumpBlock(PCB PCB)
     {
-        var title = $"Memory Dump PID: 0";
-        if (PCB != PCB.Null)
-        {
-            title = $"Memory Dump PID: {PCB.PID} ({PCB.path})";
-        }
+        var title = PCB == PCB.Null ? "Memory Dump PID: 0" : $"Memory Dump PID: {PCB.PID} ({PCB.path})";
         var body = MemoryDumpBody(PCB);
         var message = FormatBlockMessage(title, body, bufferChar: '-');
         return message;
@@ -226,7 +242,7 @@ public class DiagnosticsManager
         var sb = new StringBuilder();
         for (int addr = lower; addr <= upper; addr += bytesPerLine)
         {
-            sb.Append($"[{addr,5}] ");
+            sb.Append($"    [{addr,5}] ");
             for (int offset = 0; offset < bytesPerLine && addr + offset <= upper; offset++)
             {
                 byte value = kernel.ReadFromMemory(addr + offset);
@@ -238,15 +254,10 @@ public class DiagnosticsManager
     }
 
     public void ErrorDump() => ErrorDump(PCB.Null);
-    public void ErrorDump(PCB PCB) => Log(VerboseFlags.Process, VerboseLevel.Info, ErrorDumpBlock(PCB));
+    public void ErrorDump(PCB PCB) => Log(VerboseFlags.Error, VerboseLevel.Info, ErrorDumpBlock(PCB));
     private string ErrorDumpBlock(PCB PCB)
     {
-        var title = $"ERROR DUMP PID: 0";
-        if (PCB != PCB.Null)
-        {
-            title = $"ERROR DUMP PID: {PCB.PID} ({ PCB.path})";
-        }
-
+        var title = PCB == PCB.Null ? "ERROR DUMP PID: 0" : $"ERROR DUMP PID: {PCB.PID} ({PCB.path})";
         var body = ErrorDumpBody(PCB);
         var message = FormatBlockMessage(title, body, bufferChar: '=');
         return message;
@@ -266,9 +277,14 @@ public class DiagnosticsManager
 
         var errorDumpMessage = "";
 
-        foreach (var error in list)
+        foreach (var errorInfo in list)
         {
-            errorDumpMessage += $"ERROR: {error}\n";   //refactor for errors to include the timestamp of when they happened
+            errorDumpMessage += $"[{errorInfo.Timestamp}]: {errorInfo.ErrorCode}";
+            if (errorInfo.Message != string.Empty && (EnabledFlags & VerboseFlags.Error) != 0)
+            {
+                errorDumpMessage += errorInfo.Message;
+            }
+            errorDumpMessage += "\n";
         }
 
         return errorDumpMessage;
@@ -278,21 +294,48 @@ public class DiagnosticsManager
 
 
     //====================== Record Keeping =======================================
-    public void LogError(ErrorCode errorCode, int PID = 0)
+    public void LogError(ErrorCode errorCode, int PID = 0, string? message = null)
     {
         if (!errors.ContainsKey(PID))
             errors[PID] = new();
+        var errorInfo = new ErrorInfo(errorCode, kernel.TickCount(), message);
+        errors[PID].Add(errorInfo);
 
-        errors[PID].Add(errorCode);
+        var errorMessage = $"[{errorInfo.Timestamp}]: {errorInfo.ErrorCode}";
+        if (errorInfo.Message != null && (EnabledFlags & VerboseFlags.Error) != 0)
+        {
+            errorMessage += errorInfo.Message;
+        }
+        errorMessage += "\n";
 
-        Log(VerboseFlags.Process, VerboseLevel.Info,    //add and Error verboseflag
-            $"ERROR PID={PID} Code={errorCode}");       //add time logging with this
+        Log(VerboseFlags.Error, VerboseLevel.Info, errorMessage);
     }
 
     public void RecordTimeslice(PCB PCB, int cpuIndex)
     {
         int now = kernel.TickCount();
         timeline.Add(new ExecutionSlice(PCB.PID, PCB.LastStartRunTime, now, cpuIndex));
+    }
+
+    public void RecordSchedulingStats(PCB PCB)
+    {
+        schedulingStats[PCB.PID] = new SchedulingStats(
+            PCB.ArrivalTime,
+            PCB.StartTime,
+            PCB.CompletionTime,
+            PCB.TotalRunTime,
+            PCB.TotalWaitTime
+        );
+    }
+
+    public void ClearGanttRecords()
+    {
+        timeline.Clear();
+    }
+
+    public void ClearSchedulingRecords()
+    {
+        schedulingStats.Clear();
     }
 
     //==================================================================================
@@ -324,7 +367,7 @@ public class DiagnosticsManager
     public void DumpWaitQueue(PCB head) => DumpQueue(head, "Wait");
     public void DumpJobQueue(PCB head) => DumpQueue(head, "Job");
 
-    private void DumpQueue(PCB head, string queueName)
+    private void DumpQueue(PCB head, string queueName, VerboseLevel level = VerboseLevel.Debug)
     {
         var sb = new StringBuilder($"{queueName}Queue: ");
 
@@ -337,6 +380,6 @@ public class DiagnosticsManager
 
         sb.Append("NULL");
 
-        Log(VerboseFlags.Queues, VerboseLevel.Debug, sb.ToString());
+        Log(VerboseFlags.Queue, level, sb.ToString());
     }
 }

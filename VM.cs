@@ -10,9 +10,9 @@ public class VM(Kernel kernel) : IShell
     private const string loadUsage = "Load Usage: load <program.osx>";
     private const string executeUsage = "Execute Usage: execute <program1.osx> <arrival time 1> ... <programN.osx> <arrival time N>";
     private const string errordumpUsage = "Errordump Usage: errordump";
-    private const string verboseUsage = "Usage: verbose [level|flag|show|clear] ...";
+    private const string verboseUsage = "Usage: verbose [level|flag|show] ...";
     private const string verboseFlagUsage = "Usage: verbose flag [+flag|-flag]";
-    private const string verboseFlags = "[none|scheduler|process|memory|traps|cpu|queues|syscalls|all]";
+    private const string verboseFlags = "[none|scheduler|process|memory|traps|cpu|queues|error|all]";
     private const string verboseLevelUsage = "Usage: verbose level [none|error|info|detailed|debug]";
     private const string helpUsage = "For a help or a list of commands use 'help'";
 
@@ -67,7 +67,10 @@ public class VM(Kernel kernel) : IShell
                 HandleVerboseCommand(command);
                 break;
             case "gantt":
-                kernel.PrintGanttChart();
+                Gantt(command);
+                break;
+            case "stats":
+                ProgramStats(command);
                 break;
             case "ls":
                 kernel.LS();
@@ -98,6 +101,30 @@ public class VM(Kernel kernel) : IShell
         Console.WriteLine(verboseUsage);
         Console.WriteLine(quitUsage);
         Console.WriteLine(helpUsage);
+    }
+
+    private void Gantt(string[] command)
+    {
+        if (command.Length == 1)
+        {
+            kernel.PrintGanttChart();
+        }
+        else if (command[1] == "-c")
+        {
+            kernel.ClearGanttRecords();
+        }
+    }
+
+    private void ProgramStats(string[] command)
+    {
+        if (command.Length == 1)
+        {
+            kernel.PrintSchedulingStats();
+        }
+        else if (command[1] == "-c")
+        {
+            kernel.ClearSchedulingRecords();
+        }
     }
 
     private void HandleVerboseCommand(string[] command)

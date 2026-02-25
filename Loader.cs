@@ -7,7 +7,7 @@ public class Loader
     public LoadResult ExtractHeader(string filePath)
     {
         if (!File.Exists(filePath))
-            return LoadResult.Fail(ErrorCode.FileNotFound);
+            return LoadResult.Fail(ErrorCode.FileNotFound, $"File {filePath} not found");
 
         try
         {
@@ -15,7 +15,7 @@ public class Loader
             using var reader = new BinaryReader(fs, Encoding.ASCII);
 
             if (fs.Length < HeaderSize)
-                return LoadResult.Fail(ErrorCode.InvalidHeader);
+                return LoadResult.Fail(ErrorCode.InvalidHeader, $"File length ({fs.Length}) is shorter than OSX File header length ({HeaderSize})");
 
             int bSize = reader.ReadInt32();
             int PC = reader.ReadInt32();
@@ -27,8 +27,7 @@ public class Loader
         }
         catch
         {
-            Console.WriteLine("Header extraction failed for " + filePath);
-            return LoadResult.Fail(ErrorCode.InvalidFileFormat);
+            return LoadResult.Fail(ErrorCode.InvalidFileFormat, $"Header extraction failed for {filePath}");
         }
     }
 

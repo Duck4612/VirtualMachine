@@ -57,7 +57,7 @@ public class ProcessManager
         var nextJob = jobQueue.Pop();
         if (nextJob != PCB.Null)
         {
-            kernel.Log(VerboseFlags.Queues, VerboseLevel.Detailed, "Retrieving program " + nextJob.PID + " from job queue");
+            kernel.Log(VerboseFlags.Queue, VerboseLevel.Detailed, "Retrieving program " + nextJob.PID + " from job queue");
         }
 
         //kernel.VerboseLog("Jobs remaining: " + (jobQueue.Count));
@@ -73,7 +73,7 @@ public class ProcessManager
         var nextReady = readyQueue.Pop();
         if (nextReady != PCB.Null)
         {
-            kernel.Log(VerboseFlags.Queues, VerboseLevel.Detailed, "Retrieving program " + nextReady.PID + " from ready queue");
+            kernel.Log(VerboseFlags.Queue, VerboseLevel.Detailed, "Retrieving program " + nextReady.PID + " from ready queue");
         }
         
         //kernel.VerboseLog("Ready processes remaining: " + (readyQueue.Count));
@@ -99,22 +99,6 @@ public class ProcessManager
         queue.Push(PCB);
     }
 
-    private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
-
-    public void KillProcess(PCB PCB, ErrorCode? errorCode = null)
-    {
-        if (errorCode != null)
-        {
-            LogError(errorCode.Value, PCB.PID);
-        }
-
-        kernel.CoreDump(PCB);
-        kernel.ErrorDump(PCB);
-        
-        processTable.Remove(PCB.PID);
-        kernel.FreeMemory(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL-1);
-    }
-
     public PCB PCBFromName(string programName)
     {
         programName = Path.GetFileName(programName);
@@ -131,13 +115,13 @@ public class ProcessManager
     public void SetStatus(PCB PCB, ProgramStatus newStatus)
     {
         var oldStatus = PCB.status;
-        PCB.status = newStatus;
 
-        kernel.LogProcess($"Process {PCB.PID} status changing from {oldStatus} to {newStatus}");
+
+        kernel.LogProcess($"Process {PCB.PID} status changing from {oldStatus} to {newStatus}", VerboseLevel.Detailed);
 
         if (!validTransitions[oldStatus].Contains(newStatus))
         {
-            kernel.LogError(ErrorCode.InvalidStateTransition, PCB.PID);
+            kernel.LogError(ErrorCode.InvalidStateTransition, PCB.PID, $"Process attempted to switch from {oldStatus} to {newStatus}");
             SetStatus(PCB, ProgramStatus.Terminated); //kill process on invalid transition
             return;
         }
@@ -147,14 +131,14 @@ public class ProcessManager
         {
             PCB.TotalRunTime += now - PCB.LastStartRunTime;
         }
-
+        PCB.status = newStatus;
         switch (newStatus)
         {
             case ProgramStatus.New:
                 jobQueue.Push(PCB);
                 break;
             case ProgramStatus.Ready:
-                PCB.LastReadyTime = kernel.TickCount();
+                PCB.LastReadyTime = now;
 
                 jobQueue.Remove(PCB);
                 waitQueue.Remove(PCB);
@@ -173,13 +157,10 @@ public class ProcessManager
                 readyQueue.Remove(PCB);
                 break;
             case ProgramStatus.Terminated:
-                PCB.CompletionTime = kernel.TickCount();
-                jobQueue.Remove(PCB);
-                readyQueue.Remove(PCB);
-                waitQueue.Remove(PCB);
-                KillProcess(PCB);
+                ReapProcess(PCB);
                 break;
         }
+        
     }
 
     public int Fork(PCB parent)
@@ -194,10 +175,19 @@ public class ProcessManager
         if (child == PCB.Null) 
             return -1;
 
-        kernel.CopyMemory((parent.registers.BR, parent.registers.BR + parent.registers.SL - 1), childMemoryBounds);
+        if (!kernel.CopyMemory((parent.registers.BR, parent.registers.BR + parent.registers.SL - 1), childMemoryBounds, parent.PID))
+        {
+            kernel.LogProcess("Copying memory failed, terminating " + parent.PID);
+            SetStatus(child, ProgramStatus.Terminated);
+            SetStatus(parent, ProgramStatus.Terminated);
+            return -1;
+        }
 
+        child.ArrivalTime = kernel.TickCount();
+        
         SetChildPCBPointers(child);
         child.status = ProgramStatus.Ready;
+        child.LastReadyTime = kernel.TickCount();
         RegisterProcess(child, readyQueue);
 
         kernel.LogProcess($"Fork: Parent {parent.PID} -> Child {child.PID}");
@@ -251,14 +241,23 @@ public class ProcessManager
         ReapProcess(PCB);
     }
 
-    private void ReapProcess(PCB PCB)
+    public void KillProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null) => ReapProcess(PCB, errorCode, errorMessage);
+    private void ReapProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null)
     {
+        if (errorCode != null)
+        {
+            kernel.LogError(errorCode.Value, PCB.PID, errorMessage);
+        }
+        PCB.CompletionTime = kernel.TickCount();
         jobQueue.Remove(PCB);
         readyQueue.Remove(PCB);
         waitQueue.Remove(PCB);
         kernel.FreeMemory(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL - 1);
-
+        kernel.RecordSchedulingStats(PCB);
         RemoveFromParentChildList(PCB);
+
+        kernel.CoreDump(PCB);
+        kernel.ErrorDump(PCB);
 
         processTable.Remove(PCB.PID);
     }
@@ -303,7 +302,7 @@ public class ProcessManager
         {
             var current = parent.FirstChild;
 
-            while (current != PCB.Null)
+            while (current != PCB.Null && current != null)
             {
                 if (current.NextSibling == child)
                 {

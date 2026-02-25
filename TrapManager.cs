@@ -10,9 +10,7 @@ public class TrapManager
         GetRegister = getRegister;
     }
 
-    private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
-
-    public void HandleTrap(PCB PCB, int cpuIndex, INTRPT? interrupt = null)
+    public void HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
     {
         switch (interrupt)
         {
@@ -23,6 +21,7 @@ public class TrapManager
                 kernel.Fork(PCB, cpuIndex);
                 break;
             case INTRPT.Wait:
+                kernel.RecordTimeslice(PCB, cpuIndex);
                 kernel.WaitForChild(PCB);
                 break;
             case INTRPT.Exit:
@@ -49,9 +48,6 @@ public class TrapManager
                 break;
             case INTRPT.Print5:
                 Console.WriteLine("The result of register 5 is {0}", GetRegister(cpuIndex, Reg.R5));
-                break;
-            case null:
-                kernel.LogError(ErrorCode.InvalidTrap, PCB.PID);
                 break;
             default:
                 kernel.LogError(ErrorCode.InvalidTrap, PCB.PID);

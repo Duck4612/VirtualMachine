@@ -13,7 +13,6 @@ public class LoaderManager
         arrivalQueue = new();
     }
 
-    private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
     public void SubmitPrograms(List<(string path, int arrival)> programs) 
     {
         foreach (var (path, arrival) in programs)
@@ -47,18 +46,21 @@ public class LoaderManager
     {
         if (!loadResult.Success)
         {
-            LogError(ErrorCode.InvalidLoadInfo);
-            return false;
-        }
-        if (loadResult.Error != null)
-        {
-            LogError(loadResult.Error!.Value);
+            if (loadResult.Error != null)
+            {
+                kernel.LogError(loadResult.Error!.Value, PID: 0, loadResult.ErrorMessage);
+            }
+            else
+            {
+                kernel.LogError(ErrorCode.InvalidLoadInfo, PID: 0, loadResult.ErrorMessage);
+            }
             return false;
         }
 
+
         if (loadResult.Info == null)
         {
-            LogError(ErrorCode.InvalidLoadInfo);
+            kernel.LogError(ErrorCode.InvalidLoadInfo, PID: 0, "Load result missing information about load");
             return false;
         }
 

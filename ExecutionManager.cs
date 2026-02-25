@@ -23,8 +23,6 @@ public class ExecutionManager
         }
     }
 
-    private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
-
     public void Schedule(int tickCount)
     {
         for (int i = 0; i < loadedPCB.Length; i++)
@@ -106,7 +104,7 @@ public class ExecutionManager
             case ExecutionResult.Fault f:
                 kernel.RecordTimeslice(loadedPCB[i], i);
                 kernel.EnterKernelMode(i); //switch to kernel mode
-                kernel.ProcessFault(loadedPCB[i], f.Error);
+                kernel.ProcessFault(loadedPCB[i], f.Error, f.Message);
                 kernel.EnterUserMode(i); //switch back to user mode
                 break;
         }

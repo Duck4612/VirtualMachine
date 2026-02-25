@@ -19,7 +19,6 @@ public class MemoryManager
         UsedMemoryRanges = new();
 
     }
-    private void LogError(ErrorCode errorCode, int PID = 0) => kernel.LogError(errorCode, PID);
     public void WriteToMemory(int address, byte value) => memory.Write(address, value);
     public byte ReadFromMemory(int address) => memory.Read(address);
     public bool UnderBounds(int address) => address < lowerMemoryBounds;
@@ -50,31 +49,31 @@ public class MemoryManager
     {
         if (UnderBounds(lowerBound))
         {
-            LogError(ErrorCode.MemoryUnderflow, PID);
+            kernel.LogError(ErrorCode.MemoryUnderflow, PID, $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Min: [{lowerMemoryBounds}])");
             return false;
         }
 
         if (OverBounds(upperBound))
         {
-            LogError(ErrorCode.MemoryOverflow, PID);
+            kernel.LogError(ErrorCode.MemoryOverflow, PID, $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Max: [{upperMemoryBounds}])");
             return false;
         }
 
         if (lowerBound > upperBound)
         {
-            LogError(ErrorCode.InvalidMemoryRange, PID);
+            kernel.LogError(ErrorCode.InvalidMemoryRange, PID, $"Invalid Memory Allocation Bounds (Bounds: [{lowerBound}-{upperBound}])");
             return false;
         }
 
         if (Overlaping(lowerBound, upperBound, childStartRange, childEndRange))
         {
-            LogError(ErrorCode.ProtectedMemory, PID);
+            kernel.LogError(ErrorCode.ProtectedMemory, PID, $"Attempted Memory Allocation to protected bounds (Bounds: [{lowerBound}-{upperBound}] | Protected: [{childStartRange}-{childEndRange}])");
             return false;
         }
 
-        if (MemoryOverlap(lowerBound, upperBound))
+        if (MemoryOverlap(lowerBound, upperBound, out string? errorMessage))
         {
-            LogError(ErrorCode.MemoryOverlap, PID);
+            kernel.LogError(ErrorCode.MemoryOverlap, PID, errorMessage);
             return false;
         }
 
@@ -83,12 +82,14 @@ public class MemoryManager
         return true;
     }
 
-    public bool MemoryOverlap(int lowerBound, int upperBound)
+    public bool MemoryOverlap(int lowerBound, int upperBound, out string? errorMessage)
     {
+        errorMessage = null;
         foreach (var range in UsedMemoryRanges)
         {
             if (Overlaping(lowerBound, upperBound, range.lowerBound, range.upperBound))
             {
+                errorMessage = $"Attempted Memory Allocation of [{lowerBound}-{upperBound}] overlaps allocated region [{range.lowerBound}-{range.upperBound}]";
                 return true;
             }
         }
@@ -123,7 +124,7 @@ public class MemoryManager
     {
         for (int i  = childStartRange; i <= childEndRange - size; i++)
         {
-            if (!MemoryOverlap(i, i + size))
+            if (!MemoryOverlap(i, i + size, out string? message))
             {
                 return i;
             }
@@ -132,12 +133,12 @@ public class MemoryManager
     }
 
 
-    public void CopyMemory((int start, int end) copyFrom, (int start, int end) copyTo)
+    public bool CopyMemory((int start, int end) copyFrom, (int start, int end) copyTo, int PID = 0)
     {
         if ((copyFrom.end - copyFrom.start) != (copyTo.end - copyTo.start))
         {
-            LogError(ErrorCode.InvalidMemoryRange); //bounds must match in length
-            return;
+            kernel.LogError(ErrorCode.InvalidMemoryRange, PID, $"Copy from [{copyFrom.start}-{copyFrom.end}] to [{copyTo.start}-{copyTo.end}] requires matching bounds ranges"); //bounds must match in length
+            return false;
         }
         kernel.Log(VerboseFlags.Memory, VerboseLevel.Debug, $"Copying {copyFrom.start}-{copyFrom.end} to {copyTo.start}-{copyTo.end}");
         
@@ -148,6 +149,7 @@ public class MemoryManager
             
             WriteToMemory(i + offset, value);
         }
+        return true;
     }
 
 }
