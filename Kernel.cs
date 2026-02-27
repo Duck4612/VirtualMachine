@@ -41,7 +41,7 @@
         for (int i = 0; i < cpu.Length; i++)
         {
             var nextPCB = scheduler.Select(tickCount, i);
-            dispatcher.ContextSwitch(cpu[i], nextPCB);
+            dispatcher.ContextSwitch(nextPCB, i);
         }
         
         executionManager.Dispatch();
