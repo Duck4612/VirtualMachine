@@ -15,7 +15,7 @@ public class TrapManager
         switch (interrupt)
         {
             case INTRPT.Halt:
-                kernel.TerminationTrapResult(cpuIndex, new ExecutionResult.Halt("Halting process with PID " + PCB.PID));
+                kernel.TerminationTrapResult(cpuIndex, PCB, new ExecutionResult.Halt("Halting process with PID " + PCB.PID));
                 break;
             case INTRPT.Fork:
                 kernel.Fork(PCB, cpuIndex);

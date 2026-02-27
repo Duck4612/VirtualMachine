@@ -15,6 +15,7 @@
             {
                 Thread.Sleep(tickIntervalMs);
                 TickOccurred?.Invoke(TickCount);
+                IncrementTick();
             }
         })
         { IsBackground = true }.Start();

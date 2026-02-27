@@ -1,4 +1,12 @@
-﻿public class Kernel
+﻿//for baseTimeQuantum in [10, 20, 30]:
+    //for ratio in [1:2, 1:3, 1:4]:
+        // for programSize in [SM, MED, LG]:
+            //for bound in [CPU, IO]:
+                //run simulation of multilevel queue
+                //(small is 1200) 1
+                //(medium is ---) 10
+                //(large is ---)  100
+public class Kernel
 {
     private readonly CPU[] cpu;
     private readonly SystemClock systemClock;
@@ -30,23 +38,16 @@
         trapManager = new(this, (int cpuIndex, Reg reg) => cpu[cpuIndex].GetRegister((int)reg));
     }
 
-
-
-    //Error management
     public void Tick(int tickCount)
     {
         loaderManager.AdmitArrivals(tickCount);
         loaderManager.LoadJobQueue();
-
         for (int i = 0; i < cpu.Length; i++)
         {
             var nextPCB = scheduler.Select(tickCount, i);
             dispatcher.ContextSwitch(nextPCB, i);
+            executionManager.Execute(nextPCB, i);
         }
-        
-        executionManager.Dispatch();
-        executionManager.Execute();
-        systemClock.IncrementTick();
     }
 
 
@@ -76,7 +77,7 @@
     public PCB GetNextReady() => processManager.GetNextReady();
     public void SetStatus(PCB PCB, ProgramStatus status) => processManager.SetStatus(PCB, status);
     public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
-    public void TerminationTrapResult(int i, ExecutionResult result) => executionManager.HandleExecutionResult(i, result);
+    public void TerminationTrapResult(int i, PCB PCB, ExecutionResult result) => executionManager.HandleExecutionResult(i, PCB, result);
     public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
     public void ProcessFault(PCB PCB, ErrorCode fault, string? errorMessage) => processManager.KillProcess(PCB, fault, errorMessage);
     public void WaitForChild(PCB parent) => processManager.Wait(parent);

@@ -3,7 +3,15 @@
 public class PCB
 {
     public static readonly PCB Null = new PCB(-1, 0, 0, 0, "", 0);
-
+    public static PCB[] Array(int size)
+    {
+        var array = new PCB[size];
+        for (int i = 0; i < size; i++)
+        {
+            array[i] = Null;
+        }
+        return array;
+    }
     public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "", int stackSize = 0)
     {
         this.PID = PID;
@@ -48,6 +56,13 @@ public class PCB
     public int LastReadyTime { get; set; } = -1;
     public int LastStartRunTime { get; set; } = -1;
 
+
+    public override string ToString()
+    {
+        var pcbString = $"PID: {PID} ";
+        pcbString += registers.ToString();
+        return pcbString;
+    }
 
     public override bool Equals(object? obj)
     {

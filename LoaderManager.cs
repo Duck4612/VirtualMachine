@@ -28,10 +28,9 @@
         {
             var path = arrival.Path;
             var loadResult = Loader.ExtractHeader(path);
-            if (!ValidLoad(loadResult))
-                continue;
-            
-            kernel.RegisterPCB(loadResult.Info!);
+            if (ValidLoad(loadResult))
+                kernel.RegisterPCB(loadResult.Info!);
+
             arrivalQueue.Remove(arrival);
         }
     }
