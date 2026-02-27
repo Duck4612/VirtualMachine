@@ -1,15 +1,12 @@
-﻿using System;
-using System.IO;
-
-public class LoaderManager
+﻿public class LoaderManager
 {
     private readonly Kernel kernel;
-    private readonly Loader loader;
     private readonly List<ProgramArrival> arrivalQueue;
-    public LoaderManager(Kernel kernel, Loader loader)
+    private readonly Action<int, byte> Write;
+    public LoaderManager(Kernel kernel, Action<int, byte> Write)
 	{
         this.kernel = kernel;
-        this.loader = loader;
+        this.Write = Write;
         arrivalQueue = new();
     }
 
@@ -30,13 +27,11 @@ public class LoaderManager
         foreach (var arrival in arrivals)
         {
             var path = arrival.Path;
-            var loadResult = loader.ExtractHeader(path);
+            var loadResult = Loader.ExtractHeader(path);
             if (!ValidLoad(loadResult))
                 continue;
             
-            var PCB = kernel.RegisterPCB(loadResult.Info!);
-            PCB.ArrivalTime = kernel.TickCount();
-            kernel.LogProcess($"Program {PCB.path} arrived");
+            kernel.RegisterPCB(loadResult.Info!);
             arrivalQueue.Remove(arrival);
         }
     }
@@ -44,6 +39,7 @@ public class LoaderManager
 
     private bool ValidLoad(LoadResult loadResult)
     {
+        var loadInfo = loadResult.Info;
         if (!loadResult.Success)
         {
             if (loadResult.Error != null)
@@ -57,15 +53,14 @@ public class LoaderManager
             return false;
         }
 
-
-        if (loadResult.Info == null)
+        if (loadInfo == null)
         {
             kernel.LogError(ErrorCode.InvalidLoadInfo, PID: 0, "Load result missing information about load");
             return false;
         }
 
-        var addressLowerBound = loadResult.Info.LoaderAddress;
-        var addressUpperBound = loadResult.Info.LoaderAddress + loadResult.Info.BSize - 1;
+        var addressLowerBound = loadInfo.LoaderAddress;
+        var addressUpperBound = loadInfo.LoaderAddress + loadInfo.BSize - 1;
 
         if (!kernel.AllocateMemory(addressLowerBound, addressUpperBound))
         {
@@ -81,11 +76,18 @@ public class LoaderManager
         var nextPCB = kernel.GetNextJob();
         while (nextPCB != PCB.Null)
         {
-            kernel.LogProcess("Loading process " + nextPCB.PID);
-            loader.LoadProgram(nextPCB, kernel.WriteToMemory);
-            kernel.SetStatus(nextPCB, ProgramStatus.Ready);
+            LoadPCB(nextPCB);
             nextPCB = kernel.GetNextJob();
         }
+    }
+
+    private void LoadPCB(PCB PCB)
+    {
+        if (PCB == PCB.Null)
+            return;
+        kernel.LogProcess($"Loading Process {PCB.PID}");
+        Loader.LoadProgram(PCB, Write);
+        kernel.SetStatus(PCB, ProgramStatus.Ready);
     }
 
     public void LS()

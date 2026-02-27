@@ -1,10 +1,9 @@
 ﻿using System.Drawing;
 
-public class PCB //ProcessControlBlock
+public class PCB
 {
-    public static readonly PCB Null = new PCB(-1, -1, -1, -1, "", 0);
+    public static readonly PCB Null = new PCB(-1, 0, 0, 0, "", 0);
 
-    //main constructor
     public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "", int stackSize = 0)
     {
         this.PID = PID;
@@ -20,6 +19,7 @@ public class PCB //ProcessControlBlock
 
         this.Parent = parent;
         registers = new Registers(parent.registers, addressBounds.lower);
+        registers.PC += 6;
         path = parent.path;
     }
     

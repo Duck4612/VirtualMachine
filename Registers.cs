@@ -1,11 +1,19 @@
-﻿public class Registers
+﻿using System.Text;
+
+public class Registers
 {
     private readonly int[] set;
     public const int Length = 14;
-
+    private readonly string[] RegisterNames = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC", "BR", "IR" };
     public Registers()
     {
         set = new int[Length];
+    }
+
+    public Registers(Registers other)
+    {
+        set = new int[Length];
+        Array.Copy(other.set, set, Length);
     }
 
     public Registers(int bSize, int pc, int loaderAddress, int stackSize)
@@ -30,6 +38,14 @@
 
         set[(int)Reg.Z] = 0; // child fork return
         set[(int)Reg.BR] = baseAddress;
+    }
+
+    public override string ToString()
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < Length; i++)
+            sb.Append($"{RegisterNames[i]}:{set[i]} ");
+        return sb.ToString();
     }
 
     // Indexer

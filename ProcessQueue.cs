@@ -3,7 +3,7 @@ using System.Text;
 
 public class ProcessQueue
 {
-    private string Name;
+    public string Name { get; }
     public PCB Head { get; set; } = PCB.Null;
     public PCB Tail { get; set; } = PCB.Null;
     public int Count { get; set; } = 0;
@@ -21,19 +21,18 @@ public class ProcessQueue
         return popped;
     }
 
-    private void DebugPrint()
+    public override string ToString()
     {
         var sb = new StringBuilder($"{Name}Queue: ");
 
         var current = Head;
+        sb.Append(current != PCB.Null ? current.PID : "NULL");
         while (current != PCB.Null)
         {
-            sb.Append(current.PID).Append(" -> ");
+            sb.Append(" -> ").Append(current.QueuePointer.PID);
             current = current.QueuePointer;
         }
-
-        sb.Append("NULL");
-        Console.WriteLine(sb);
+        return sb.ToString();
     }
 
     public void Push(PCB PCB)

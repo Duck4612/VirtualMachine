@@ -1,45 +1,31 @@
-﻿
-//Centralize PCB + queues inside Kernel
-//Wire execution loop + ExecutionResult handling
-//Attach Shell as a frontend
-
-using System;
-
-public class Kernel
+﻿public class Kernel
 {
-    private readonly MainMemory memory;
     private readonly CPU[] cpu;
     private readonly SystemClock systemClock;
 
-    private readonly Loader loader;
+    private readonly ProcessManager processManager;
+    private readonly LoaderManager loaderManager;
+    private readonly MemoryManager memoryManager;
+    private readonly ExecutionManager executionManager;
+    private readonly DiagnosticsManager diagnosticsManager;
+    private readonly TrapManager trapManager;
     private readonly Scheduler scheduler;
     private readonly Dispatcher dispatcher;
-
-    public readonly ProcessManager processManager;
-    public readonly LoaderManager loaderManager;
-    public readonly MemoryManager memoryManager;
-    public readonly ExecutionManager executionManager;
-    public readonly DiagnosticsManager diagnosticsManager;
-    public readonly TrapManager trapManager;
 
     public readonly Action Reboot;
 
     public Kernel(MainMemory memory, CPU[] cpu, SystemClock systemClock, Action Reboot)
 	{
-        this.memory = memory;
         this.cpu = cpu;
         this.systemClock = systemClock;
         this.Reboot = Reboot;
         systemClock.TickOccurred += Tick;
-
-        loader = new();
-        scheduler = new(LogScheduler);
-        dispatcher = new();
-
+        scheduler = new(cpu.Length, GetNextReady);
+        dispatcher = new(cpu);
         processManager = new(this);
-        loaderManager = new(this, loader);
+        loaderManager = new(this, memory.Write);
         memoryManager = new(this, memory);
-        executionManager = new(this, scheduler, dispatcher, cpu);
+        executionManager = new(this, cpu);
         diagnosticsManager = new(this);
         trapManager = new(this, (int cpuIndex, Reg reg) => cpu[cpuIndex].GetRegister((int)reg));
     }
@@ -51,11 +37,16 @@ public class Kernel
     {
         loaderManager.AdmitArrivals(tickCount);
         loaderManager.LoadJobQueue();
-        executionManager.Schedule(tickCount);
+
+        for (int i = 0; i < cpu.Length; i++)
+        {
+            var nextPCB = scheduler.Select(tickCount, i);
+            dispatcher.ContextSwitch(cpu[i], nextPCB);
+        }
+        
         executionManager.Dispatch();
         executionManager.Execute();
         systemClock.IncrementTick();
-
     }
 
 
@@ -80,12 +71,10 @@ public class Kernel
 
 
     //ProcessManager API
-    public PCB RegisterPCB(LoadInfo loadInfo) => processManager.RegisterPCB(loadInfo);
+    public PCB RegisterPCB(LoadInfo loadInfo) => processManager.RegisterPCB(loadInfo, TickCount());
     public PCB GetNextJob() => processManager.GetNextJob();
     public PCB GetNextReady() => processManager.GetNextReady();
-    public string PathFromPID(int PID) => processManager.GetProgramPath(PID);
     public void SetStatus(PCB PCB, ProgramStatus status) => processManager.SetStatus(PCB, status);
-    public PCB PCBFromProgramName(string name) => processManager.PCBFromName(name);
     public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
     public void TerminationTrapResult(int i, ExecutionResult result) => executionManager.HandleExecutionResult(i, result);
     public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
@@ -100,9 +89,8 @@ public class Kernel
 
     public void LogProcess(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Process, level, message);
     public void LogScheduler(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Scheduler, level, message);
-    public void DumpReadyQueue(PCB head) => diagnosticsManager.DumpReadyQueue(head);
-    public void DumpWaitQueue(PCB head) => diagnosticsManager.DumpWaitQueue(head);
-    public void DumpJobQueue(PCB head) => diagnosticsManager.DumpJobQueue(head);
+
+    public void QueueDump(ProcessQueue queue, VerboseLevel level = VerboseLevel.Debug) => diagnosticsManager.QueueDump(queue);
     public string MemoryDump(int lower, int upper) => diagnosticsManager.DumpMemoryRange(lower, upper);
     public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed) => diagnosticsManager.CoreDump(PCB, level);
     public void ErrorDump(PCB PCB) => diagnosticsManager.ErrorDump(PCB);

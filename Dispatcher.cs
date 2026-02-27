@@ -1,11 +1,18 @@
-﻿public class Dispatcher()
+﻿public class Dispatcher(CPU[] CPU)
 {
-    public void ContextSwitch(CPU cpu, PCB newPCB, PCB currentPCB)
+    private readonly PCB[] loadedPCB = new PCB[CPU.Length];
+    private readonly CPU[] cpu = CPU;
+    public void ContextSwitch(PCB nextPCB, int cpuIndex)
     {
-        if (currentPCB != PCB.Null)
+        if (nextPCB == loadedPCB[cpuIndex])
+            return;
+
+        if (loadedPCB[cpuIndex] != PCB.Null)
         {
-            currentPCB.registers = cpu.SaveContex();
-        }
-        cpu.LoadContex(newPCB.registers);
+            loadedPCB[cpuIndex].registers = cpu[cpuIndex].SaveContext();
+        }        
+
+        cpu[cpuIndex].LoadContext(nextPCB.registers);
+        loadedPCB[cpuIndex] = nextPCB;
     }
 }

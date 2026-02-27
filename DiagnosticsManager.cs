@@ -9,7 +9,7 @@ public class DiagnosticsManager
     public VerboseLevel CurrentLevel { get; set; }
     public VerboseFlags EnabledFlags { get; set; }
     private readonly List<ExecutionSlice> timeline = [];
-    private readonly string[] RegisterNames = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC", "BR", "IR" };
+
 
     public DiagnosticsManager(Kernel kernel)
 	{
@@ -357,29 +357,17 @@ public class DiagnosticsManager
     {
         var sb = new StringBuilder();
         sb.Append(FormatBlockMessageHeader("Register Dump", '-'));
-        for (int i = 0; i < Registers.Length; i++)
-            sb.Append($"{RegisterNames[i]}:{PCB.registers[i]} ");
-
+        sb.Append(PCB.registers.ToString());
         return sb.ToString();
     }
 
-    public void DumpReadyQueue(PCB head) => DumpQueue(head, "Ready");
-    public void DumpWaitQueue(PCB head) => DumpQueue(head, "Wait");
-    public void DumpJobQueue(PCB head) => DumpQueue(head, "Job");
-
-    private void DumpQueue(PCB head, string queueName, VerboseLevel level = VerboseLevel.Debug)
+    public void QueueDump(ProcessQueue queue, VerboseLevel level = VerboseLevel.Debug)
     {
-        var sb = new StringBuilder($"{queueName}Queue: ");
+        if (queue.Head == PCB.Null)
+            return;
 
-        var current = head;
-        while (current != PCB.Null)
-        {
-            sb.Append(current.PID).Append(" -> ");
-            current = current.QueuePointer;
-        }
-
-        sb.Append("NULL");
-
+        var sb = new StringBuilder($"{queue.Name}Queue: ");
+        sb.Append(queue.ToString());
         Log(VerboseFlags.Queue, level, sb.ToString());
     }
 }

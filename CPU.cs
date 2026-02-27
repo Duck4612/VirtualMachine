@@ -30,13 +30,13 @@
         return result;
     }
 
-    public void LoadContex(Registers newRegisters)
+    public void LoadContext(Registers newRegisters)
     {
-        Registers = newRegisters;
+        Registers = new(newRegisters);
     }
 
-    public Registers SaveContex()
+    public Registers SaveContext()
     {
-        return Registers;
+        return new(Registers);
     }
 }

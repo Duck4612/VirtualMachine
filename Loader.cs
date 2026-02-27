@@ -1,10 +1,9 @@
-﻿using System.IO;
-using System.Text;
+﻿using System.Text;
 
 public class Loader
 {
     private const int HeaderSize = 12; //bSize (4 bytes) + PC (4 bytes) + loaderAddress (4 bytes)
-    public LoadResult ExtractHeader(string filePath)
+    public static LoadResult ExtractHeader(string filePath)
     {
         if (!File.Exists(filePath))
             return LoadResult.Fail(ErrorCode.FileNotFound, $"File {filePath} not found");
@@ -31,7 +30,7 @@ public class Loader
         }
     }
 
-    public void LoadProgram(PCB PCB, Action<int, byte> writeMemory)
+    public static void LoadProgram(PCB PCB, Action<int, byte> writeMemory)
     {
         using var fs = new FileStream(PCB.path, FileMode.Open, FileAccess.Read);
         using var reader = new BinaryReader(fs, Encoding.ASCII);

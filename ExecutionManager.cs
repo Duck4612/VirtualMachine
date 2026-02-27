@@ -4,22 +4,21 @@ using static System.Net.Mime.MediaTypeNames;
 public class ExecutionManager
 {
     private readonly Kernel kernel;
-    private readonly Scheduler scheduler;
-    private readonly Dispatcher dispatcher;
-    private PCB[] nextPCB;
+
+
+    private readonly PCB[] nextPCB;
     private readonly PCB[] loadedPCB;
     private readonly CPU[] cpu;
-    public ExecutionManager(Kernel kernel, Scheduler scheduler, Dispatcher dispatcher, CPU[] cpu)
+    public ExecutionManager(Kernel kernel, CPU[] cpu)
 	{
         this.kernel = kernel;
-        this.scheduler = scheduler;
-        this.dispatcher = dispatcher;
         this.cpu = cpu;
         nextPCB = new PCB[cpu.Length];
         loadedPCB = new PCB[cpu.Length];
         for (int i = 0; i < loadedPCB.Length; i++)
         {
             loadedPCB[i] = PCB.Null;
+            nextPCB[i] = PCB.Null;
         }
     }
 
@@ -31,9 +30,13 @@ public class ExecutionManager
             {
                 UpdateCPUTime(loadedPCB[i], tickCount);
             }
-        }
+            nextPCB[i] = scheduler.Select(loadedPCB[i], kernel.GetNextReady, tickCount);
 
-        nextPCB = scheduler.NextProcess(loadedPCB, kernel.GetNextReady, tickCount);
+            if (nextPCB[i] == loadedPCB[i])
+                continue;
+
+            kernel.LogScheduler($"Scheduling program {nextPCB[i].PID} to run on CPU {i} ({cpu.Length} total CPUs)", VerboseLevel.Debug);
+        }
     }
 
     private void UpdateCPUTime(PCB pcb, int tickCount)
@@ -42,41 +45,31 @@ public class ExecutionManager
         //pcb.lastScheduledTime = tickCount;
     }
 
-    public void Dispatch()
+    public void Dispatch(int i)
     {
-        for (int i = 0; i < cpu.Length; i++)
-        {
-            if (loadedPCB[i] != nextPCB[i])
-            {
-                if (loadedPCB[i] != PCB.Null)
-                {
-                    
-                }
-                kernel.LogScheduler($"Switching {loadedPCB[i].PID} -> {nextPCB[i].PID}");
-                dispatcher.ContextSwitch(cpu[i], nextPCB[i], loadedPCB[i]);
-                loadedPCB[i] = nextPCB[i];
+        if (loadedPCB[i] == nextPCB[i])
+            continue;
 
-                if (loadedPCB[i] != PCB.Null)
-                {
-                    loadedPCB[i].LastStartRunTime = kernel.TickCount();
-                    kernel.SetStatus(loadedPCB[i], ProgramStatus.Running);
-                }
-            }
-        }
+        kernel.LogScheduler($"Switching {loadedPCB[i].PID} -> {nextPCB[i].PID}");
+        Dispatcher.ContextSwitch(cpu, nextPCB, loadedPCB, i);
+
+        if (loadedPCB[i] == PCB.Null)
+            continue;
+
+        loadedPCB[i].LastStartRunTime = kernel.TickCount();
+        kernel.SetStatus(loadedPCB[i], ProgramStatus.Running);
+        
     }
 
-    public void Execute()
+    public void Execute(int i)
     {
-        for (int i = 0; i < cpu.Length; i++)
-        {
-            if (loadedPCB[i] == PCB.Null)
-            {
-                continue; // No process loaded on this CPU
-            }
 
-            var result = cpu[i].Execute();
-            HandleExecutionResult(i, result);
-        }
+        if (loadedPCB[i] == PCB.Null)
+            continue; // No process loaded on this CPU
+            
+        var result = cpu[i].Execute();
+        HandleExecutionResult(i, result);
+        
     }
 
     public void HandleExecutionResult(int i, ExecutionResult result)

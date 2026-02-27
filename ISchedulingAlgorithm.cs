@@ -1,5 +1,5 @@
 ﻿public interface ISchedulingAlgorithm
 {
     string Name { get; }
-    PCB ChoosePID(Func<PCB> getNextJob, PCB loadedPCB);
+    PCB Schedule(Func<PCB> getNextJob, PCB loadedPCB);
 }

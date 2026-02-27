@@ -1,9 +1,16 @@
-﻿public class Interpreter(CPU cpu, Func<int, Byte> Read, Action<int, byte> Write)
+﻿public class Interpreter
 {
-    private readonly CPU cpu = cpu;
-    private readonly Func<int, Byte> Read = Read;
-    private readonly Action<int, byte> Write = Write;
+    private readonly CPU cpu;
+    private readonly Func<int, Byte> Read;
+    private readonly Action<int, byte> Write;
     public const int InstructionSize = 6; //all instructions are 6 bytes long
+
+    public Interpreter(CPU cpu, Func<int, Byte> Read, Action<int, byte> Write)
+    {
+        this.cpu = cpu;
+        this.Read = Read;
+        this.Write = Write;
+    }
 
     private int PC(int offset) => cpu.GetRegister((int)Reg.PC) + offset;
     private static byte[] ToBytes(int value) => BitConverter.GetBytes(value);

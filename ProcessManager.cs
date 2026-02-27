@@ -1,36 +1,18 @@
-﻿using Microsoft.Win32;
-using System;
-using System.Buffers;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.IO;
-using System.Reflection;
-using System.Security.Cryptography;
-
-public class ProcessManager
+﻿public class ProcessManager
 {
-    //PID allocation
-    //PCB creation
-    //PCB lookup
-    //Process termination
-    //Fork
-    //Status transitions
-    //Queue membership changes
     private readonly Kernel kernel;
     private readonly ProcessQueue jobQueue;
     public readonly ProcessQueue readyQueue;
     private readonly ProcessQueue waitQueue;
-
+    private readonly Dictionary<int, PCB> processTable;
     public ProcessManager(Kernel kernel)
     {
         this.kernel = kernel;
         jobQueue = new ProcessQueue("Job");
         readyQueue = new ProcessQueue("Ready");
         waitQueue = new ProcessQueue("Wait");
+        processTable = new();
     }
-
-
-    public Dictionary<int, PCB> processTable = new();
 
     private static readonly Dictionary<ProgramStatus, ProgramStatus[]> validTransitions =
     new()
@@ -48,44 +30,24 @@ public class ProcessManager
     private PCB CreatePCB(LoadInfo loadInfo) => new(AssignPID(), loadInfo.BSize, loadInfo.PC, loadInfo.LoaderAddress, loadInfo.FilePath);
     private PCB ChildPCB(PCB parent, (int,int) addressBounds) => new(AssignPID(), parent, addressBounds);
 
-    public PCB GetNextJob()
+    public PCB GetNextJob() => PopFromQueue(jobQueue);
+    public PCB GetNextReady() => PopFromQueue(readyQueue);
+    public PCB GetNextWait() => PopFromQueue(waitQueue);
+    private PCB PopFromQueue(ProcessQueue queue)
     {
-        if (jobQueue.Head != PCB.Null)
+        kernel.QueueDump(queue);
+        var nextFromQueue = queue.Pop();
+        if (nextFromQueue != PCB.Null)
         {
-            kernel.DumpJobQueue(jobQueue.Head);
+            kernel.Log(VerboseFlags.Queue, VerboseLevel.Detailed, $"Retrieving program {nextFromQueue.PID} from {queue.Name} queue");
         }
-        var nextJob = jobQueue.Pop();
-        if (nextJob != PCB.Null)
-        {
-            kernel.Log(VerboseFlags.Queue, VerboseLevel.Detailed, "Retrieving program " + nextJob.PID + " from job queue");
-        }
-
-        //kernel.VerboseLog("Jobs remaining: " + (jobQueue.Count));
-        return nextJob;
+        return nextFromQueue;
     }
 
-    public PCB GetNextReady()
-    {
-        if (readyQueue.Head != PCB.Null)
-        {
-            kernel.DumpReadyQueue(readyQueue.Head);
-        }
-        var nextReady = readyQueue.Pop();
-        if (nextReady != PCB.Null)
-        {
-            kernel.Log(VerboseFlags.Queue, VerboseLevel.Detailed, "Retrieving program " + nextReady.PID + " from ready queue");
-        }
-        
-        //kernel.VerboseLog("Ready processes remaining: " + (readyQueue.Count));
-        return nextReady;
-    }
-    public PCB GetPCB(int PID) => processTable.TryGetValue(PID, out PCB? value) ? value : PCB.Null;
-    public string GetProgramPath(int PID) => processTable.TryGetValue(PID, out PCB? value) ? value.path : string.Empty;
-    public PCB[] PCBList() => [.. processTable.Values];
-
-    public PCB RegisterPCB(LoadInfo loadInfo)
+    public PCB RegisterPCB(LoadInfo loadInfo, int now)
     {
         var PCB = CreatePCB(loadInfo);
+        PCB.ArrivalTime = now;
         RegisterProcess(PCB, jobQueue);
         return PCB;
     }
@@ -95,6 +57,7 @@ public class ProcessManager
         if (PCB == PCB.Null)
             return;
 
+        PCB.ArrivalTime = kernel.TickCount();
         processTable[PCB.PID] = PCB;
         queue.Push(PCB);
     }
@@ -115,7 +78,6 @@ public class ProcessManager
     public void SetStatus(PCB PCB, ProgramStatus newStatus)
     {
         var oldStatus = PCB.status;
-
 
         kernel.LogProcess($"Process {PCB.PID} status changing from {oldStatus} to {newStatus}", VerboseLevel.Detailed);
 
@@ -191,7 +153,7 @@ public class ProcessManager
         RegisterProcess(child, readyQueue);
 
         kernel.LogProcess($"Fork: Parent {parent.PID} -> Child {child.PID}");
-
+        
         return child.PID;
     }
 
