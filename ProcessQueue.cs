@@ -21,6 +21,11 @@ public class ProcessQueue
         return popped;
     }
 
+    public PCB Peek()
+    {
+        return Head;
+    }
+
     public override string ToString()
     {
         var sb = new StringBuilder($"{Name}Queue: ");

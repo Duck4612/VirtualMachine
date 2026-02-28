@@ -86,10 +86,7 @@ public class Kernel
 
     //DiagnosticsManager API
     public void LogError(ErrorCode errorCode, int PID = 0, string? message = null) => diagnosticsManager.LogError(errorCode, PID, message);
-    public void Log(VerboseFlags flag, VerboseLevel level, string message) => diagnosticsManager.Log(flag, level, message);
-
-    public void LogProcess(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Process, level, message);
-    public void LogScheduler(string message, VerboseLevel level = VerboseLevel.Info) => Log(VerboseFlags.Scheduler, level, message);
+    public void Log(LogInfo logInfo) => diagnosticsManager.Log(logInfo);
 
     public void QueueDump(ProcessQueue queue, VerboseLevel level = VerboseLevel.Debug) => diagnosticsManager.QueueDump(queue);
     public string MemoryDump(int lower, int upper) => diagnosticsManager.DumpMemoryRange(lower, upper);

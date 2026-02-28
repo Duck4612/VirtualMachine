@@ -66,19 +66,19 @@ public class DiagnosticsManager
 
 
     //============== Log Message Functions ===========================
-    public void Log(VerboseFlags flag, VerboseLevel level, string message)
+    public void Log(LogInfo logInfo)
     {
-        if ((EnabledFlags & flag) == 0)
+        if ((EnabledFlags & logInfo.Flag) == 0)
             return;
 
-        if (level > CurrentLevel)
+        if (logInfo.Level > CurrentLevel)
             return;
-        var logMessage = FormatLogMessage(flag, level, message);
+        var logMessage = FormatLogMessage(logInfo);
         Console.WriteLine(logMessage);
     }
-    private string FormatLogMessage(VerboseFlags flag, VerboseLevel level, string message)
+    private string FormatLogMessage(LogInfo logInfo)
     {
-        return $"[{kernel.TickCount(),4}] [{FlagLabel(flag),-6}] [{level,-8}] {message}";
+        return $"[{kernel.TickCount(),4}] [{FlagLabel(logInfo.Flag),-6}] [{logInfo.Level,-8}] {logInfo.Message}";
     }
 
     private string FlagLabel(VerboseFlags flag)
@@ -254,10 +254,10 @@ public class DiagnosticsManager
     }
 
     public void ErrorDump() => ErrorDump(PCB.Null);
-    public void ErrorDump(PCB PCB) => Log(VerboseFlags.Error, VerboseLevel.Info, ErrorDumpBlock(PCB));
+    public void ErrorDump(PCB PCB) => Log(new LogInfo(ErrorDumpBlock(PCB), VerboseLevel.Info, VerboseFlags.Error));
     private string ErrorDumpBlock(PCB PCB)
     {
-        var title = PCB == PCB.Null ? "ERROR DUMP PID: 0" : $"ERROR DUMP PID: {PCB.PID} ({PCB.path})";
+        var title = PCB == PCB.Null ? "ERROR DUMP" : $"ERROR DUMP PID: {PCB.PID} ({PCB.path})";
         var body = ErrorDumpBody(PCB);
         var message = FormatBlockMessage(title, body, bufferChar: '=');
         return message;
@@ -308,7 +308,7 @@ public class DiagnosticsManager
         }
         errorMessage += "\n";
 
-        Log(VerboseFlags.Error, VerboseLevel.Info, errorMessage);
+        Log(new LogInfo(errorMessage, VerboseLevel.Info, VerboseFlags.Error));
     }
 
     public void RecordTimeslice(PCB PCB, int cpuIndex)
@@ -349,8 +349,7 @@ public class DiagnosticsManager
         message += "\n";
         message += RegisterDumpBlock(PCB);
 
-        Log(VerboseFlags.Process, level,
-            FormatBlockMessage($"CORE DUMP PID {PCB.PID}", message,'*'));
+        Log(new LogInfo(FormatBlockMessage($"CORE DUMP PID {PCB.PID}", message, '*'), level, VerboseFlags.Process));
     }
 
     private string RegisterDumpBlock(PCB PCB)
@@ -368,6 +367,6 @@ public class DiagnosticsManager
 
         var sb = new StringBuilder($"{queue.Name}Queue: ");
         sb.Append(queue.ToString());
-        Log(VerboseFlags.Queue, level, sb.ToString());
+        Log(new LogInfo(sb.ToString(), level, VerboseFlags.Queue));
     }
 }

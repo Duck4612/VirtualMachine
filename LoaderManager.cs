@@ -84,7 +84,6 @@
     {
         if (PCB == PCB.Null)
             return;
-        kernel.LogProcess($"Loading Process {PCB.PID}");
         Loader.LoadProgram(PCB, Write);
         kernel.SetStatus(PCB, ProgramStatus.Ready);
     }

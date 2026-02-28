@@ -1,0 +1,163 @@
+﻿using System;
+
+//Info
+//  Fork
+//  Exit
+//  ContextSwitch
+//  QuantumExpired
+//  ProcessKilled
+//  ProcessBlocked
+//Detailed
+//  Scheduling decisions
+//  Queue movement
+//  Trap invoked
+//  Status change
+//Debug
+//  Memory allocation
+//  Timeslice record
+//  Continue scheduling
+//Trace
+//  Memory read/write
+//  Instruction-level execution
+
+public static class LogCatalog
+{
+    private static LogInfo Log(string message, VerboseLevel level, VerboseFlags flag) => new LogInfo(message, level, flag);
+
+    //======================== VerboseFlags.Scheduler ========================
+
+    public static LogInfo TimeQuantumExpired(int cpuIndex, PCB pcb)
+    {
+        var message = $"CPU {cpuIndex}: Time quantum expired for PID {pcb.PID}";
+        var level = VerboseLevel.Info;
+        var flag = VerboseFlags.Scheduler;
+        return Log(message, level, flag);
+    }
+    public static LogInfo SchedulingDecision(int cpuIndex, PCB previous, PCB next)
+    {
+        var message = $"CPU {cpuIndex}: Scheduling {next.PID} (Previous: {previous.PID})";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Scheduler;
+        return Log(message, level, flag);
+    }
+    public static LogInfo AllocateMemory(int lowerBound, int upperBound, int PID)
+    {
+        var message = $"Allocated [{lowerBound}-{upperBound}] for PID {PID}";
+        var level = VerboseLevel.Debug;
+        var flag = VerboseFlags.Memory;
+        return Log(message, level, flag);
+    }
+
+    //======================== VerboseFlags.Process ========================
+    public static LogInfo PCBRegistered(PCB pcb)
+    {
+        var message = $"Registered PCB PID {pcb.PID} (Arrival={pcb.ArrivalTime})";
+        var level = VerboseLevel.Info;
+        var flag = VerboseFlags.Process;
+        return Log(message, level, flag);
+    }
+    public static LogInfo StatusChange(PCB PCB, ProgramStatus oldStatus, ProgramStatus newStatus)
+    {
+        var message = $"Process {PCB.PID} status changing from {oldStatus} to {newStatus}";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Process;
+        return Log(message, level, flag);
+    }
+
+    public static LogInfo Fork(PCB parent, PCB child)
+    {
+        var message = $"Fork: Parent {parent.PID} -> Child {child.PID}";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Process;
+        return Log(message, level, flag);
+    }
+
+    public static LogInfo WaitForChild(PCB parent)
+    {
+        var message = $"PID {parent.PID} waiting for child process";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Process;
+        return Log(message, level, flag);
+    }
+
+    public static LogInfo Exit(PCB PCB, int exitCode)
+    {
+        var message = $"PID {PCB.PID} exited with code {exitCode}";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Process;
+        return Log(message, level, flag);
+    }
+
+    //======================== VerboseFlags.Memory ========================
+    public static LogInfo CopyMemory(int fromStart, int fromEnd, int toStart, int toEnd)
+    {
+        var message = $"Copying {fromStart}-{fromEnd} to {toStart}-{toEnd}";
+        var level = VerboseLevel.Debug;
+        var flag = VerboseFlags.Memory;
+        return Log(message, level, flag);
+    }
+    public static LogInfo AllocateMemoryFork(int lowerBound, int upperBound, int PID)
+    {
+        var message = $"Allocated [{lowerBound}-{upperBound}] for child of PID {PID}";
+        var level = VerboseLevel.Debug;
+        var flag = VerboseFlags.Memory;
+        return Log(message, level, flag);
+    }
+    public static LogInfo FreeMemory(int lowerBound, int upperBound)
+    {
+        var message = $"Freed [{lowerBound}-{upperBound}]";
+        var level = VerboseLevel.Debug;
+        var flag = VerboseFlags.Memory;
+        return Log(message, level, flag);
+    }
+    //======================== VerboseFlags.Trap ========================
+    //======================== VerboseFlags.CPU ========================
+    public static LogInfo InstructionExecuted(int cpuIndex, PCB pcb)
+    {
+        var message = $"CPU {cpuIndex}: Executed instruction for PID {pcb.PID}";
+        var level = VerboseLevel.Debug;
+        var flag = VerboseFlags.CPU;
+        return Log(message, level, flag);
+    }
+    public static LogInfo ContextSwitch(int cpuIndex, PCB from, PCB to)
+    {
+        var message = $"CPU {cpuIndex}: Context switch {from.PID} → {to.PID}";
+        var level = VerboseLevel.Debug;
+        var flag = VerboseFlags.CPU;
+        return Log(message, level, flag);
+    }
+    //======================== VerboseFlags.Queue ========================
+    public static LogInfo Enqueue(PCB PCB, ProcessQueue queue)
+    {
+        var message = $"PID {PCB.PID} enqueued to {queue.Name}";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Queue;
+        return Log(message, level, flag);
+    }
+    public static LogInfo Dequeue(PCB PCB, ProcessQueue queue)
+    {
+        var message = $"PID {PCB.PID} dequeued from {queue.Name}";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Queue;
+        return Log(message, level, flag);
+    }
+    public static LogInfo PeekQueue(PCB PCB, ProcessQueue queue)
+    {
+        var message = $"PID {PCB.PID} peeked in {queue.Name}";
+        var level = VerboseLevel.Detailed;
+        var flag = VerboseFlags.Queue;
+        return Log(message, level, flag);
+    }
+    //======================== VerboseFlags.Error ========================
+    public static LogInfo ProcessKilled(PCB pcb, ErrorCode code)
+    {
+        var message = $"PID {pcb.PID} terminated due to {code}";
+        var level = VerboseLevel.Info;
+        var flag = VerboseFlags.Error;
+        return Log(message, level, flag);
+    }
+    //====================================================================
+
+
+
+}

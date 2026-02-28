@@ -13,7 +13,7 @@ public class VM(Kernel kernel) : IShell
     private const string verboseUsage = "Usage: verbose [level|flag|show] ...";
     private const string verboseFlagUsage = "Usage: verbose flag [+flag|-flag]";
     private const string verboseFlags = "[none|scheduler|process|memory|traps|cpu|queues|error|all]";
-    private const string verboseLevelUsage = "Usage: verbose level [none|error|info|detailed|debug]";
+    private const string verboseLevelUsage = "Usage: verbose level [none|info|detailed|debug|trace]";
     private const string helpUsage = "For a help or a list of commands use 'help'";
 
     private const string quitUsage = "Quit : Quit the virtual machine.";

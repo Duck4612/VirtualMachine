@@ -7,7 +7,11 @@
     public void SetSchedulingAlgorithm(ISchedulingAlgorithm algorithm)
     {
         Algorithm = algorithm;
-        //LogScheduler($"Scheduling algorithm set to {Algorithm.Name}", VerboseLevel.Info);
+    }
+
+    public void PreemptProcess()
+    {
+
     }
 
     public PCB Select(int tickCount, int i)

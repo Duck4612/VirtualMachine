@@ -44,17 +44,17 @@ public class PCB
     public bool IsWaitingForChild { get; set; } = false;
 
     // Timing
-    public int ArrivalTime { get; set; }
-    public int StartTime { get; set; } = -1;
-    public int CompletionTime { get; set; } = -1;
+    public int ArrivalTime { get; set; }            //Time when status is first set to ProgramStatus.Ready
+    public int StartTime { get; set; } = -1;        //Time when status is first set to ProgramStatus.Running
+    public int CompletionTime { get; set; } = -1;   //Time when status is set to ProgramStatus.Terminated
 
     // Running statistics
-    public int TotalRunTime { get; set; } = 0;
-    public int TotalWaitTime { get; set; } = 0;
+    public int TotalRunTime { get; set; } = 0;      //Cumulative time status has been ProgramStatus.Running
+    public int TotalWaitTime { get; set; } = 0;     //Cumulative time status has been ProgramStatus.Waiting
 
     // Internal tracking
-    public int LastReadyTime { get; set; } = -1;
-    public int LastStartRunTime { get; set; } = -1;
+    public int LastReadyTime { get; set; } = -1;    //Time when status was last set to ProgramStatus.Ready
+    public int LastStartRunTime { get; set; } = -1; //Time when status was last set to ProgramStatus.Running
 
 
     public override string ToString()
