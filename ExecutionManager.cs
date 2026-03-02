@@ -15,8 +15,6 @@
         {
             if (PCB == PCB.Null)
                 return;
-            if (PCB.status != ProgramStatus.Running)
-                kernel.SetStatus(PCB, ProgramStatus.Running);
             var result = cpu[i].Execute();
             HandleExecutionResult(i, PCB, result);
         }

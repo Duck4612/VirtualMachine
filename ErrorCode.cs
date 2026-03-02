@@ -26,6 +26,7 @@
 
         //Process Errors
         InvalidStateTransition,
+        InvalidPreempt,
 
         //Trap Errors
         InvalidTrap,

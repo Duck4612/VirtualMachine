@@ -151,7 +151,17 @@
             }
         }
 
-        
+        public void PreemptProcess(PCB PCB)
+        {
+            if (PCB == PCB.Null)
+                return;
+            if (PCB.status != ProgramStatus.Running)
+            {
+                kernel.LogError(ErrorCode.InvalidPreempt, PCB.PID, $"Attempted to preempt process not in Running state");
+                return;
+            }
+            SetStatus(PCB, ProgramStatus.Ready);
+        }
 
 
         public void KillProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null) => ReapProcess(PCB, errorCode, errorMessage);

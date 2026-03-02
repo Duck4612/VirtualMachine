@@ -3,6 +3,6 @@
     public interface ISchedulingAlgorithm
     {
         string Name { get; }
-        PCB Schedule(Func<PCB> getNextJob, PCB loadedPCB);
+        SchedulingDecision Schedule(Func<PCB> getNextJob, SchedulingDecision lastDecision);
     }
 }

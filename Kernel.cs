@@ -29,16 +29,24 @@ namespace VM
             this.cpu = cpu;
             this.systemClock = systemClock;
             this.Reboot = Reboot;
-            systemClock.TickOccurred += Tick;
+            
             scheduler = new(cpu.Length, GetNextReady);
-            dispatcher = new(cpu);
+            dispatcher = new(cpu, (PCB PCB) => SetStatus(PCB, ProgramStatus.Running));
             processManager = new(this);
             loaderManager = new(this, memory.Write);
             memoryManager = new(this, memory);
             executionManager = new(this, cpu);
             diagnosticsManager = new(this);
             trapManager = new(this, (int cpuIndex, Reg reg) => cpu[cpuIndex].GetRegister((int)reg));
+
+            SetEventSubscriptions();
+        }
+
+        private void SetEventSubscriptions()
+        {
+            systemClock.TickOccurred += Tick;
             processManager.PCBTerminating += dispatcher.SaveContextForTerminatingPCB;
+            scheduler.ProcessPreempted += processManager.PreemptProcess;
         }
 
         public void Tick(int tickCount)

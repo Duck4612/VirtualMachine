@@ -3,10 +3,10 @@
     public class FCFS : ISchedulingAlgorithm
     {
         public string Name { get; } = "FCFS";
-        public PCB Schedule(Func<PCB> getNextReady, PCB loadedPCB)
+        public SchedulingDecision Schedule(Func<PCB> getNextJob, SchedulingDecision lastDecision)
         {
-            var selection = (loadedPCB.status == ProgramStatus.Running) ? loadedPCB : getNextReady();
-            return selection;
+            var selection = (lastDecision.PCB.status == ProgramStatus.Running) ? lastDecision.PCB : getNextJob();
+            return new SchedulingDecision(PCB: selection);
         }
     }
 }

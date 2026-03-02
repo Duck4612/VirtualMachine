@@ -3,7 +3,7 @@
     public class Interpreter
     {
         private readonly CPU cpu;
-        private readonly Func<int, Byte> Read;
+        private readonly Func<int, Byte> Read;  //read and write functions are passed in already being conversions from physical to logical addressing
         private readonly Action<int, byte> Write;
         public const int InstructionSize = 6; //all instructions are 6 bytes long
 
@@ -16,16 +16,21 @@
 
         private int PC(int offset) => cpu.GetRegister((int)Reg.PC) + offset;
         private static byte[] ToBytes(int value) => BitConverter.GetBytes(value);
-        private int ToInt32(int register, int offset) => BitConverter.ToInt32([
-                                                                    Read(register + offset),
-                                                                Read(register + offset + 1),
-                                                                Read(register + offset + 2),
-                                                                Read(register + offset + 3)], 0);
-        private int ToInt32(int offset) => BitConverter.ToInt32([
-                                                                Read(PC(offset)),
-                                                            Read(PC(offset + 1)),
-                                                            Read(PC(offset + 2)),
-                                                            Read(PC(offset + 3))], 0);
+        private int ToInt32(int register, int offset) 
+            => BitConverter.ToInt32([
+                Read(register + offset),
+                Read(register + offset + 1),
+                Read(register + offset + 2),
+                Read(register + offset + 3)], 0
+            );
+
+        private int ToInt32(int offset) 
+            => BitConverter.ToInt32([
+                Read(PC(offset)),
+                Read(PC(offset + 1)),
+                Read(PC(offset + 2)),
+                Read(PC(offset + 3))], 0
+            );
 
 
         public ExecutionResult Interpret()
@@ -140,7 +145,8 @@
 
         private ExecutionResult BX()
         {
-            cpu.SetRegister((int)Reg.PC, cpu.GetRegister(Read(PC(1))) - InstructionSize);
+            var value = cpu.GetRegister(Read(PC(1))) - InstructionSize;
+            cpu.SetRegister((int)Reg.PC, value);
             return Exec.Continue();
         }
 
