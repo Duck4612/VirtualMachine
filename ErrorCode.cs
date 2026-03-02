@@ -1,38 +1,41 @@
-﻿public enum ErrorCode
+﻿namespace VM
 {
-    //Runtime faults
-    DivisionByZero,
-    SegmentationFault,           // memory access outside bounds
-    IllegalInstruction,          // unknown opcode
-    StackOverflow,
-    StackUnderflow,
+    public enum ErrorCode
+    {
+        //Runtime faults
+        DivisionByZero,
+        SegmentationFault,           // memory access outside bounds
+        IllegalInstruction,          // unknown opcode
+        StackOverflow,
+        StackUnderflow,
 
-    //Memory errors
-    InvalidMemoryAccess,
-    MemoryUnderflow,
-    MemoryOverflow,
-    InvalidMemoryRange,
-    MemoryOverlap,
-    ProtectedMemory,
+        //Memory errors
+        InvalidMemoryAccess,
+        MemoryUnderflow,
+        MemoryOverflow,
+        InvalidMemoryRange,
+        MemoryOverlap,
+        ProtectedMemory,
 
-    //Loader Errors
-    InvalidProgramHeader,
-    InvalidFileFormat,
-    InvalidHeader,
-    InvalidLoadInfo,
-    FileNotFound,
+        //Loader Errors
+        InvalidProgramHeader,
+        InvalidFileFormat,
+        InvalidHeader,
+        InvalidLoadInfo,
+        FileNotFound,
 
-    //Process Errors
-    InvalidStateTransition,
+        //Process Errors
+        InvalidStateTransition,
 
-    //Trap Errors
-    InvalidTrap,
-    UnauthorizedTrap,
-    UnknownInterrupt,
+        //Trap Errors
+        InvalidTrap,
+        UnauthorizedTrap,
+        UnknownInterrupt,
 
-    //Kernel Errors
-    InvalidPID,
-    ProcessNotFound,
-    QueueCorruption,
+        //Kernel Errors
+        InvalidPID,
+        ProcessNotFound,
+        QueueCorruption,
 
+    }
 }

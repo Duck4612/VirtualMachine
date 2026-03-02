@@ -1,98 +1,102 @@
-﻿public class LoaderManager
+﻿namespace VM
 {
-    private readonly Kernel kernel;
-    private readonly List<ProgramArrival> arrivalQueue;
-    private readonly Action<int, byte> Write;
-    public LoaderManager(Kernel kernel, Action<int, byte> Write)
-	{
-        this.kernel = kernel;
-        this.Write = Write;
-        arrivalQueue = new();
-    }
-
-    public void SubmitPrograms(List<(string path, int arrival)> programs) 
+    public class LoaderManager
     {
-        foreach (var (path, arrival) in programs)
+        private readonly Kernel kernel;
+        private readonly List<ProgramArrival> arrivalQueue;
+        private readonly Action<int, byte> Write;
+        public LoaderManager(Kernel kernel, Action<int, byte> Write)
         {
-            arrivalQueue.Add(new ProgramArrival(path, arrival));
+            this.kernel = kernel;
+            this.Write = Write;
+            arrivalQueue = new();
         }
-    }
 
-    public void AdmitArrivals(int tickCount)
-    {
-        var arrivals = arrivalQueue
-            .Where(process => process.ArrivalTime <= tickCount)
-            .ToList();
-
-        foreach (var arrival in arrivals)
+        public void SubmitPrograms(List<(string path, int arrival)> programs)
         {
-            var path = arrival.Path;
-            var loadResult = Loader.ExtractHeader(path);
-            if (ValidLoad(loadResult))
-                kernel.RegisterPCB(loadResult.Info!);
-
-            arrivalQueue.Remove(arrival);
-        }
-    }
-
-
-    private bool ValidLoad(LoadResult loadResult)
-    {
-        var loadInfo = loadResult.Info;
-        if (!loadResult.Success)
-        {
-            if (loadResult.Error != null)
+            foreach (var (path, arrival) in programs)
             {
-                kernel.LogError(loadResult.Error!.Value, PID: 0, loadResult.ErrorMessage);
+                arrivalQueue.Add(new ProgramArrival(path, arrival));
             }
-            else
+        }
+
+        public void AdmitArrivals(int tickCount)
+        {
+            var arrivals = arrivalQueue
+                .Where(process => process.ArrivalTime <= tickCount)
+                .ToList();
+
+            foreach (var arrival in arrivals)
             {
-                kernel.LogError(ErrorCode.InvalidLoadInfo, PID: 0, loadResult.ErrorMessage);
+                var path = arrival.Path;
+                var loadResult = Loader.ExtractHeader(path);
+                if (ValidLoad(loadResult))
+                    kernel.RegisterPCB(loadResult.Info!);
+
+                arrivalQueue.Remove(arrival);
             }
-            return false;
         }
 
-        if (loadInfo == null)
+
+        private bool ValidLoad(LoadResult loadResult)
         {
-            kernel.LogError(ErrorCode.InvalidLoadInfo, PID: 0, "Load result missing information about load");
-            return false;
+            var loadInfo = loadResult.Info;
+            if (!loadResult.Success)
+            {
+                if (loadResult.Error != null)
+                {
+                    kernel.LogError(loadResult.Error!.Value, PID: 0, loadResult.ErrorMessage);
+                }
+                else
+                {
+                    kernel.LogError(ErrorCode.InvalidLoadInfo, PID: 0, loadResult.ErrorMessage);
+                }
+                return false;
+            }
+
+            if (loadInfo == null)
+            {
+                kernel.LogError(ErrorCode.InvalidLoadInfo, PID: 0, "Load result missing information about load");
+                return false;
+            }
+
+            var addressLowerBound = loadInfo.LoaderAddress;
+            var addressUpperBound = loadInfo.LoaderAddress + loadInfo.BSize - 1;
+
+            if (!kernel.AllocateMemory(addressLowerBound, addressUpperBound))
+            {
+                // The specific error is logged in AllocateMemory, so we don't need to log it again here.
+                return false;
+            }
+
+            return true;
         }
 
-        var addressLowerBound = loadInfo.LoaderAddress;
-        var addressUpperBound = loadInfo.LoaderAddress + loadInfo.BSize - 1;
-
-        if (!kernel.AllocateMemory(addressLowerBound, addressUpperBound))
+        public void LoadJobQueue()
         {
-            // The specific error is logged in AllocateMemory, so we don't need to log it again here.
-            return false;
+            var nextPCB = kernel.GetNextJob();
+            while (nextPCB != PCB.Null)
+            {
+                LoadPCB(nextPCB);
+                nextPCB = kernel.GetNextJob();
+            }
         }
 
-        return true;
-    }
-
-    public void LoadJobQueue()
-    {
-        var nextPCB = kernel.GetNextJob();
-        while (nextPCB != PCB.Null)
+        private void LoadPCB(PCB PCB)
         {
-            LoadPCB(nextPCB);
-            nextPCB = kernel.GetNextJob();
+            if (PCB == PCB.Null)
+                return;
+            Loader.LoadPCB(PCB, Write);
+            kernel.MemoryDump(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL - 1);
+            kernel.SetStatus(PCB, ProgramStatus.Ready);
         }
-    }
 
-    private void LoadPCB(PCB PCB)
-    {
-        if (PCB == PCB.Null)
-            return;
-        Loader.LoadProgram(PCB, Write);
-        kernel.SetStatus(PCB, ProgramStatus.Ready);
-    }
-
-    public void LS()
-    {
-        foreach (var file in Directory.GetFiles(".", "*.osx"))
+        public void LS()
         {
-            Console.WriteLine(Path.GetFileName(file));
+            foreach (var file in Directory.GetFiles(".", "*.osx"))
+            {
+                Console.WriteLine(Path.GetFileName(file));
+            }
         }
     }
 }

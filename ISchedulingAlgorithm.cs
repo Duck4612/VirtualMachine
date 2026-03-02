@@ -1,5 +1,8 @@
-﻿public interface ISchedulingAlgorithm
+﻿namespace VM
 {
-    string Name { get; }
-    PCB Schedule(Func<PCB> getNextJob, PCB loadedPCB);
+    public interface ISchedulingAlgorithm
+    {
+        string Name { get; }
+        PCB Schedule(Func<PCB> getNextJob, PCB loadedPCB);
+    }
 }

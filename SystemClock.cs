@@ -1,33 +1,36 @@
-﻿public class SystemClock
+﻿namespace VM
 {
-    private bool running = false;
-    public int TickCount { get; set; } = 0;
-
-    public event Action<int>? TickOccurred;
-
-    public void Start(int tickIntervalMs = 100)
+    public class SystemClock
     {
-        running = true;
-        
-        new Thread(() =>
+        private bool running = false;
+        public int TickCount { get; set; } = 0;
+
+        public event Action<int>? TickOccurred;
+
+        public void Start(int tickIntervalMs = 100)
         {
-            while (running)
+            running = true;
+
+            new Thread(() =>
             {
-                Thread.Sleep(tickIntervalMs);
-                TickOccurred?.Invoke(TickCount);
-                IncrementTick();
-            }
-        })
-        { IsBackground = true }.Start();
-    }
+                while (running)
+                {
+                    Thread.Sleep(tickIntervalMs);
+                    TickOccurred?.Invoke(TickCount);
+                    IncrementTick();
+                }
+            })
+            { IsBackground = true }.Start();
+        }
 
-    public void IncrementTick()
-    {
-        TickCount++;
-    }
+        public void IncrementTick()
+        {
+            TickCount++;
+        }
 
-    public void Stop()
-    {
-        running = false;
+        public void Stop()
+        {
+            running = false;
+        }
     }
 }

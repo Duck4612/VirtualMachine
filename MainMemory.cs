@@ -1,17 +1,20 @@
-﻿public class MainMemory(int MemoryLength = 100000)
+﻿namespace VM
 {
-    private readonly byte[] memory = new byte[MemoryLength];
-
-    public byte Read(int index) => memory[index];
-    public void Write(int index, byte Byte) => memory[index] = Byte;
-
-    public int  MemorySize { get; } = MemoryLength;
-
-    public void DumpRange(int start, int end)
+    public class MainMemory(int MemoryLength = 100000)
     {
-        for (int i = start; i <= end; i++)
+        private readonly byte[] memory = new byte[MemoryLength];
+
+        public byte Read(int index) => memory[index];
+        public void Write(int index, byte Byte) => memory[index] = Byte;
+
+        public int MemorySize { get; } = MemoryLength;
+
+        public void DumpRange(int start, int end)
         {
-            Console.WriteLine(i + " " + Read(i));
+            for (int i = start; i <= end; i++)
+            {
+                Console.WriteLine(i + " " + Read(i));
+            }
         }
     }
 }

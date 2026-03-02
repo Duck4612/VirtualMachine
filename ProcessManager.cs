@@ -1,294 +1,304 @@
-﻿public class ProcessManager
+﻿namespace VM
 {
-    private readonly Kernel kernel;
-    private readonly ProcessQueue jobQueue;
-    public readonly ProcessQueue readyQueue;
-    private readonly ProcessQueue waitQueue;
-    private readonly Dictionary<int, PCB> processTable;
-    public ProcessManager(Kernel kernel)
+    public class ProcessManager
     {
-        this.kernel = kernel;
-        jobQueue = new ProcessQueue("Job");
-        readyQueue = new ProcessQueue("Ready");
-        waitQueue = new ProcessQueue("Wait");
-        processTable = new();
-    }
+        private readonly Kernel kernel;
+        private readonly ProcessQueue jobQueue;
+        private readonly ProcessQueue readyQueue;
+        private readonly ProcessQueue waitQueue;
+        public readonly Dictionary<int, PCB> processTable;
+        public event Action<PCB>? PCBTerminating;
+        public ProcessManager(Kernel kernel)
+        {
+            this.kernel = kernel;
+            jobQueue = new ProcessQueue("Job");
+            readyQueue = new ProcessQueue("Ready");
+            waitQueue = new ProcessQueue("Wait");
+            processTable = new();
+        }
 
-    private static readonly Dictionary<ProgramStatus, ProgramStatus[]> validTransitions =
-    new()
-    {
+        private static readonly Dictionary<ProgramStatus, ProgramStatus[]> validTransitions =
+        new()
+        {
         { ProgramStatus.New, new[] { ProgramStatus.Ready, ProgramStatus.Terminated } },
         { ProgramStatus.Ready, new[] { ProgramStatus.Running, ProgramStatus.Terminated } },
         { ProgramStatus.Running, new[] { ProgramStatus.Ready, ProgramStatus.Waiting, ProgramStatus.Terminated } },
         { ProgramStatus.Waiting, new[] { ProgramStatus.Ready, ProgramStatus.Terminated } },
         { ProgramStatus.Terminated, new[] { ProgramStatus.Terminated } },
-    };
+        };
 
-    private int PIDCounter = 1;
-    private int AssignPID() => PIDCounter++;
+        private int PIDCounter = 1;
+        private int AssignPID() => PIDCounter++;
 
-    private PCB CreatePCB(LoadInfo loadInfo) => new(AssignPID(), loadInfo.BSize, loadInfo.PC, loadInfo.LoaderAddress, loadInfo.FilePath);
-    private PCB ChildPCB(PCB parent, (int,int) addressBounds) => new(AssignPID(), parent, addressBounds);
+        private PCB CreatePCB(LoadInfo loadInfo) => new(AssignPID(), loadInfo.BSize, loadInfo.PC, loadInfo.LoaderAddress, loadInfo.FilePath);
+        private PCB ChildPCB(PCB parent, (int, int) addressBounds) => new(AssignPID(), parent, addressBounds);
 
-    public PCB GetNextJob() => PopFromQueue(jobQueue);
-    public PCB GetNextReady() => PopFromQueue(readyQueue);
-    public PCB GetNextWait() => PopFromQueue(waitQueue);
-    private PCB PopFromQueue(ProcessQueue queue)
-    {
-        kernel.QueueDump(queue);
-        var nextFromQueue = queue.Pop();
-        if (nextFromQueue != PCB.Null)
+        public PCB GetNextJob() => PopFromQueue(jobQueue);
+        public PCB GetNextReady() => PopFromQueue(readyQueue);
+        public PCB GetNextWait() => PopFromQueue(waitQueue);
+        private PCB PopFromQueue(ProcessQueue queue)
         {
+            if (queue.Peek() == PCB.Null)
+                return PCB.Null;
+
+            kernel.Log(LogCatalog.QueueDump(queue));
+            var nextFromQueue = queue.Pop();
+
             kernel.Log(LogCatalog.Dequeue(nextFromQueue, queue));
-        }
-        return nextFromQueue;
-    }
-
-    public PCB RegisterPCB(LoadInfo loadInfo, int now)
-    {
-        var PCB = CreatePCB(loadInfo);
-        PCB.ArrivalTime = now;
-        RegisterProcess(PCB, jobQueue);
-        return PCB;
-    }
-
-    private void RegisterProcess(PCB PCB, ProcessQueue queue)
-    {
-        if (PCB == PCB.Null)
-            return;
-
-        PCB.ArrivalTime = kernel.TickCount();
-        processTable[PCB.PID] = PCB;
-        queue.Push(PCB);
-    }
-
-    public PCB PCBFromName(string programName)
-    {
-        programName = Path.GetFileName(programName);
-        foreach (var PCB in processTable.Values)
-        {
-            if (Path.GetFileName(PCB.path) == programName)
-            {
-                return PCB;
-            }
-        }
-        return PCB.Null;
-    }
-
-    public void SetStatus(PCB PCB, ProgramStatus newStatus)
-    {
-        int now = kernel.TickCount();
-        var oldStatus = PCB.status;
-        if (!validTransitions[oldStatus].Contains(newStatus))
-        {
-            kernel.LogError(ErrorCode.InvalidStateTransition, PCB.PID, $"Process attempted to switch from {oldStatus} to {newStatus}");
-            ResolveNewStatus(PCB, ProgramStatus.Terminated, now); //kill process on invalid transition
-            return;
-        }
-
-        kernel.Log(LogCatalog.StatusChange(PCB, oldStatus, newStatus));
-        
-        PCB.status = newStatus;
-
-        ResolveOldStatus(PCB, oldStatus, now);
-        ResolveNewStatus(PCB, newStatus, now);
-    }
-
-    private void ResolveOldStatus(PCB PCB, ProgramStatus oldStatus, int now)
-    {
-        switch (oldStatus)
-        {
-            case (ProgramStatus.New):
-                jobQueue.Remove(PCB);
-                return;
-            case (ProgramStatus.Ready):
-                readyQueue.Remove(PCB);
-                return;
-            case (ProgramStatus.Running):
-                PCB.TotalRunTime += now - PCB.LastStartRunTime;
-                return;
-            case (ProgramStatus.Waiting):
-                waitQueue.Remove(PCB);
-                return;
-            case (ProgramStatus.Terminated):
-                return;
-        }
-    }
-
-    private void ResolveNewStatus(PCB PCB, ProgramStatus newStatus, int now)
-    {
-        switch (newStatus)
-        {
-            case ProgramStatus.New:
-                jobQueue.Push(PCB);
-                break;
-            case ProgramStatus.Ready:
-                if (PCB.ArrivalTime == -1)
-                    PCB.ArrivalTime = now;
-                PCB.LastReadyTime = now;
-                readyQueue.Push(PCB);
-                break;
-            case ProgramStatus.Waiting:
-                waitQueue.Push(PCB);
-                break;
-            case ProgramStatus.Running:
-                if (PCB.StartTime == -1)
-                    PCB.StartTime = now;
-
-                PCB.TotalWaitTime += now - PCB.LastReadyTime;
-                PCB.LastStartRunTime = now;
-                break;
-            case ProgramStatus.Terminated:
-                PCB.CompletionTime = now;
-                ReapProcess(PCB);
-                break;
-        }
-    }
-
-    public void KillProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null) => ReapProcess(PCB, errorCode, errorMessage);
-    private void ReapProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null)
-    {
-        if (errorCode != null)
-        {
-            kernel.LogError(errorCode.Value, PCB.PID, errorMessage);
-        }
-
-        kernel.CoreDump(PCB);
-        kernel.ErrorDump(PCB);
-        RemoveFromParentChildList(PCB);
-        kernel.FreeMemory(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL - 1);
-        kernel.RecordSchedulingStats(PCB);
-        processTable.Remove(PCB.PID);
-    }
-
-    public int Fork(PCB parent)
-    {
-        if (parent == PCB.Null)
-            return -1;
-
-        if (!kernel.AllocateMemoryForFork(parent, out (int, int) childMemoryBounds))
-            return -1;
-
-                if (!kernel.CopyMemory((parent.registers.BR, parent.registers.BR + parent.registers.SL - 1), childMemoryBounds, parent.PID))
-            return -1;
-
-        var child = ChildPCB(parent, childMemoryBounds);
-        if (child == PCB.Null) 
-            return -1;
-
-
-        
-
-        child.ArrivalTime = kernel.TickCount();
-
-        AddToParentChildList(child);
-        child.status = ProgramStatus.Ready;
-        child.LastReadyTime = kernel.TickCount();
-        RegisterProcess(child, readyQueue);
-
-        kernel.Log(LogCatalog.Fork(parent, child));
-        
-        return child.PID;
-    }
-
-    private static void AddToParentChildList(PCB child)
-    {
-        var parent = child.Parent;
-        if (parent.FirstChild == PCB.Null)
-        {
-            parent.FirstChild = child;
-            return;
-        }
-
-        var nextChild = parent.FirstChild;
-        while (nextChild.NextSibling != PCB.Null)
-        {
-            nextChild = nextChild.NextSibling;
-        }
-        nextChild.NextSibling = child;
-    }
-
-    public void Exit(PCB PCB, int exitCode)
-    {
-        PCB.ExitCode = exitCode;
-        PCB.status = ProgramStatus.Terminated;
-
-        var parent = PCB.Parent;
-
-        if (parent == PCB.Null)
-        {
-            //child is orphan
             
+            return nextFromQueue;
         }
-        else if (parent.IsWaitingForChild)
-        {
-            parent.IsWaitingForChild = false;
 
-            // Return child's PID to parent
-            var returnInfo = PCB.PID;
-            parent.registers[(int)Reg.Z] = returnInfo;
-            SetStatus(parent, ProgramStatus.Ready);
+        public PCB RegisterPCB(LoadInfo loadInfo, int now)
+        {
+            var PCB = CreatePCB(loadInfo);
+            PCB.ArrivalTime = now;
+            RegisterProcess(PCB, jobQueue);
+            return PCB;
         }
-        else
+
+        private void RegisterProcess(PCB PCB, ProcessQueue queue)
         {
-            PCB.IsZombie = true;
-            return; // do not free yet
+            if (PCB == PCB.Null)
+                return;
+
+            PCB.ArrivalTime = kernel.TickCount();
+            processTable[PCB.PID] = PCB;
+            queue.Push(PCB);
         }
-        
-        kernel.Log(LogCatalog.Exit(PCB, exitCode));
-        ReapProcess(PCB);
-    }
 
-
-
-    public int Wait(PCB parent)
-    {
-        if (parent == PCB.Null)
-            return -1;
-
-        
-
-        var child = parent.FirstChild;
-        if (child ==  PCB.Null)     //parent has no children? MAKE DECISION ON WHAT SHOULD HAPPEN WHEN NO CHILDREN CALLS WAIT
-            return -1;
-
-        while (child != PCB.Null)
+        public PCB PCBFromName(string programName)
         {
-            if (child.IsZombie)
+            programName = Path.GetFileName(programName);
+            foreach (var PCB in processTable.Values)
             {
-                int pid = child.PID;
-                ReapProcess(child);
-                return pid;
+                if (Path.GetFileName(PCB.path) == programName)
+                {
+                    return PCB;
+                }
+            }
+            return PCB.Null;
+        }
+
+        public void SetStatus(PCB PCB, ProgramStatus newStatus)
+        {
+            int now = kernel.TickCount();
+            var oldStatus = PCB.status;
+            if (!validTransitions[oldStatus].Contains(newStatus))
+            {
+                kernel.LogError(ErrorCode.InvalidStateTransition, PCB.PID, $"Process attempted to switch from {oldStatus} to {newStatus}");
+                ResolveNewStatus(PCB, ProgramStatus.Terminated, now); //kill process on invalid transition
+                return;
             }
 
-            child = child.NextSibling;
+            kernel.Log(LogCatalog.StatusChange(PCB, oldStatus, newStatus));
+
+            PCB.status = newStatus;
+
+            ResolveOldStatus(PCB, oldStatus, now);
+            ResolveNewStatus(PCB, newStatus, now);
         }
 
-        parent.IsWaitingForChild = true;
-        SetStatus(parent, ProgramStatus.Waiting);
-
-        return -1; // value not used since parent is blocked
-    }
-
-    private static void RemoveFromParentChildList(PCB child)
-    {
-        var parent = child.Parent;
-
-        if (parent.FirstChild == child)
+        private void ResolveOldStatus(PCB PCB, ProgramStatus oldStatus, int now)
         {
-            parent.FirstChild = child.NextSibling;
-            return;
-        }
-
-        var current = parent.FirstChild;
-        while (current != PCB.Null && current != null)
-        {
-            if (current.NextSibling == child)
+            switch (oldStatus)
             {
-                current.NextSibling = child.NextSibling;
-                break;
+                case (ProgramStatus.New):
+                    jobQueue.Remove(PCB);
+                    return;
+                case (ProgramStatus.Ready):
+                    readyQueue.Remove(PCB);
+                    return;
+                case (ProgramStatus.Running):
+                    PCB.TotalRunTime += now - PCB.LastStartRunTime;
+                    return;
+                case (ProgramStatus.Waiting):
+                    waitQueue.Remove(PCB);
+                    return;
+                case (ProgramStatus.Terminated):
+                    return;
             }
-            current = current.NextSibling;
+        }
+
+        private void ResolveNewStatus(PCB PCB, ProgramStatus newStatus, int now)
+        {
+            switch (newStatus)
+            {
+                case ProgramStatus.New:
+                    jobQueue.Push(PCB);
+                    break;
+                case ProgramStatus.Ready:
+                    if (PCB.ArrivalTime == -1)
+                        PCB.ArrivalTime = now;
+                    PCB.LastReadyTime = now;
+                    readyQueue.Push(PCB);
+                    break;
+                case ProgramStatus.Waiting:
+                    waitQueue.Push(PCB);
+                    break;
+                case ProgramStatus.Running:
+                    if (PCB.StartTime == -1)
+                        PCB.StartTime = now;
+
+                    PCB.TotalWaitTime += now - PCB.LastReadyTime;
+                    PCB.LastStartRunTime = now;
+                    break;
+                case ProgramStatus.Terminated:
+                    PCBTerminating?.Invoke(PCB);                    
+                    PCB.CompletionTime = now;
+                    ReapProcess(PCB);
+                    break;
+            }
+        }
+
+        
+
+
+        public void KillProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null) => ReapProcess(PCB, errorCode, errorMessage);
+        private void ReapProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null)
+        {
+            if (errorCode != null)
+            {
+                kernel.LogError(errorCode.Value, PCB.PID, errorMessage);
+            }
+
+            kernel.CoreDump(PCB);
+            kernel.ErrorDump(PCB);
+            RemoveFromParentChildList(PCB);
+            kernel.FreeMemory(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL - 1);
+            kernel.RecordSchedulingStats(PCB);
+            processTable.Remove(PCB.PID);
+        }
+
+        public int Fork(PCB parent)
+        {
+            if (parent == PCB.Null)
+                return -1;
+
+            if (!kernel.AllocateMemoryForFork(parent, out (int, int) childMemoryBounds))
+                return -1;
+
+            if (!kernel.CopyMemory((parent.registers.BR, parent.registers.BR + parent.registers.SL - 1), childMemoryBounds, parent.PID))
+                return -1;
+
+            var child = ChildPCB(parent, childMemoryBounds);
+            if (child == PCB.Null)
+                return -1;
+
+
+
+
+            child.ArrivalTime = kernel.TickCount();
+
+            AddToParentChildList(child);
+            child.status = ProgramStatus.Ready;
+            child.LastReadyTime = kernel.TickCount();
+            RegisterProcess(child, readyQueue);
+
+            kernel.Log(LogCatalog.Fork(parent, child));
+
+            return child.PID;
+        }
+
+        private static void AddToParentChildList(PCB child)
+        {
+            var parent = child.Parent;
+            if (parent.FirstChild == PCB.Null)
+            {
+                parent.FirstChild = child;
+                return;
+            }
+
+            var nextChild = parent.FirstChild;
+            while (nextChild.NextSibling != PCB.Null)
+            {
+                nextChild = nextChild.NextSibling;
+            }
+            nextChild.NextSibling = child;
+        }
+
+        public void Exit(PCB PCB, int exitCode)
+        {
+            PCB.ExitCode = exitCode;
+            PCB.status = ProgramStatus.Terminated;
+
+            var parent = PCB.Parent;
+
+            if (parent == PCB.Null)
+            {
+                //child is orphan
+
+            }
+            else if (parent.IsWaitingForChild)
+            {
+                parent.IsWaitingForChild = false;
+
+                // Return child's PID to parent
+                var returnInfo = PCB.PID;
+                parent.registers[(int)Reg.Z] = returnInfo;
+                SetStatus(parent, ProgramStatus.Ready);
+            }
+            else
+            {
+                PCB.IsZombie = true;
+                return; // do not free yet
+            }
+
+            kernel.Log(LogCatalog.Exit(PCB, exitCode));
+            ReapProcess(PCB);
+        }
+
+
+
+        public int Wait(PCB parent)
+        {
+            if (parent == PCB.Null)
+                return -1;
+
+
+
+            var child = parent.FirstChild;
+            if (child == PCB.Null)     //parent has no children? MAKE DECISION ON WHAT SHOULD HAPPEN WHEN NO CHILDREN CALLS WAIT
+                return -1;
+
+            while (child != PCB.Null)
+            {
+                if (child.IsZombie)
+                {
+                    int pid = child.PID;
+                    ReapProcess(child);
+                    return pid;
+                }
+
+                child = child.NextSibling;
+            }
+
+            parent.IsWaitingForChild = true;
+            SetStatus(parent, ProgramStatus.Waiting);
+
+            return -1; // value not used since parent is blocked
+        }
+
+        private static void RemoveFromParentChildList(PCB child)
+        {
+            var parent = child.Parent;
+
+            if (parent.FirstChild == child)
+            {
+                parent.FirstChild = child.NextSibling;
+                return;
+            }
+
+            var current = parent.FirstChild;
+            while (current != PCB.Null && current != null)
+            {
+                if (current.NextSibling == child)
+                {
+                    current.NextSibling = child.NextSibling;
+                    break;
+                }
+                current = current.NextSibling;
+            }
         }
     }
 }

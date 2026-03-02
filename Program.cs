@@ -1,10 +1,12 @@
-﻿internal class Program
+﻿namespace VM
 {
-    static void Main(string[] args)
+    internal class Program
     {
-        Console.WriteLine("--Initializing Virtual Machine--");
-        var vm = new VirtualMachine();
-        vm.Initialize();
+        static void Main(string[] args)
+        {
+            Console.WriteLine("--Initializing Virtual Machine--");
+            var vm = new VirtualMachine();
+            vm.Initialize();
+        }
     }
 }
-

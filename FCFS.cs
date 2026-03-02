@@ -1,9 +1,12 @@
-﻿public class FCFS: ISchedulingAlgorithm
+﻿namespace VM
 {
-    public string Name { get; } = "FCFS";
-    public PCB Schedule(Func<PCB> getNextReady, PCB loadedPCB)
+    public class FCFS : ISchedulingAlgorithm
     {
-        var selection = (loadedPCB.status == ProgramStatus.Running) ? loadedPCB : getNextReady();
-        return selection;
+        public string Name { get; } = "FCFS";
+        public PCB Schedule(Func<PCB> getNextReady, PCB loadedPCB)
+        {
+            var selection = (loadedPCB.status == ProgramStatus.Running) ? loadedPCB : getNextReady();
+            return selection;
+        }
     }
 }

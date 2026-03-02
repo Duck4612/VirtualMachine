@@ -1,1 +1,4 @@
-﻿public record LogInfo(string Message, VerboseLevel Level, VerboseFlags Flag);
+﻿namespace VM
+{
+    public record LogInfo(string Message, VerboseLevel Level, VerboseFlags Flag);
+}

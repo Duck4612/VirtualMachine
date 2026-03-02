@@ -1,11 +1,14 @@
 ﻿
-public class RoundRobin(int timeQuantum): ISchedulingAlgorithm
+namespace VM
 {
-    private readonly int timeQuantum = timeQuantum;
-
-    public string Name { get; } = "Round Robin";
-    public PCB Schedule(Func<PCB> getNextReady, PCB loadedPCB)
+    public class RoundRobin(int timeQuantum) : ISchedulingAlgorithm
     {
-        return getNextReady();
+        private readonly int timeQuantum = timeQuantum;
+
+        public string Name { get; } = "Round Robin";
+        public PCB Schedule(Func<PCB> getNextReady, PCB loadedPCB)
+        {
+            return getNextReady();
+        }
     }
 }
