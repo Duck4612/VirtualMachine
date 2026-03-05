@@ -4,7 +4,7 @@
     {
         private readonly Kernel kernel;
         private readonly ProcessQueue jobQueue;
-        private readonly ProcessQueue readyQueue;
+        private readonly ProcessQueue[] readyQueues;
         private readonly ProcessQueue waitQueue;
         public readonly Dictionary<int, PCB> processTable;
         public event Action<PCB>? PCBTerminating;
@@ -12,7 +12,8 @@
         {
             this.kernel = kernel;
             jobQueue = new ProcessQueue("Job");
-            readyQueue = new ProcessQueue("Ready");
+
+            readyQueues = [new ("First Ready"), new ("Second Ready"), new ("FCFS Ready")];
             waitQueue = new ProcessQueue("Wait");
             processTable = new();
         }
@@ -34,7 +35,11 @@
         private PCB ChildPCB(PCB parent, (int, int) addressBounds) => new(AssignPID(), parent, addressBounds);
 
         public PCB GetNextJob() => PopFromQueue(jobQueue);
-        public PCB GetNextReady() => PopFromQueue(readyQueue);
+        public PCB GetNextReady(int i)
+        {
+            return PopFromQueue(readyQueues[i]);
+        }
+
         public PCB GetNextWait() => PopFromQueue(waitQueue);
         private PCB PopFromQueue(ProcessQueue queue)
         {
@@ -67,21 +72,11 @@
             queue.Push(PCB);
         }
 
-        public PCB PCBFromName(string programName)
-        {
-            programName = Path.GetFileName(programName);
-            foreach (var PCB in processTable.Values)
-            {
-                if (Path.GetFileName(PCB.path) == programName)
-                {
-                    return PCB;
-                }
-            }
-            return PCB.Null;
-        }
-
         public void SetStatus(PCB PCB, ProgramStatus newStatus)
         {
+            if (PCB == PCB.Null)
+                return;
+
             int now = kernel.TickCount();
             var oldStatus = PCB.status;
             if (!validTransitions[oldStatus].Contains(newStatus))
@@ -107,10 +102,14 @@
                     jobQueue.Remove(PCB);
                     return;
                 case (ProgramStatus.Ready):
-                    readyQueue.Remove(PCB);
+                    foreach (var queue in readyQueues)
+                        queue.Remove(PCB);
                     return;
                 case (ProgramStatus.Running):
                     PCB.TotalRunTime += now - PCB.LastStartRunTime;
+                    PCB.TimeSlicesUsed++;
+                    kernel.Log(LogCatalog.TimeSliceFinished(PCB));
+                    kernel.ProcessFinishedTimeslice(PCB);
                     return;
                 case (ProgramStatus.Waiting):
                     waitQueue.Remove(PCB);
@@ -131,7 +130,7 @@
                     if (PCB.ArrivalTime == -1)
                         PCB.ArrivalTime = now;
                     PCB.LastReadyTime = now;
-                    readyQueue.Push(PCB);
+                    readyQueues[PCB.QueueLevel].Push(PCB);
                     break;
                 case ProgramStatus.Waiting:
                     waitQueue.Push(PCB);
@@ -151,7 +150,7 @@
             }
         }
 
-        public void PreemptProcess(PCB PCB)
+        public void PreemptProcess(PCB PCB, int i)
         {
             if (PCB == PCB.Null)
                 return;
@@ -160,6 +159,8 @@
                 kernel.LogError(ErrorCode.InvalidPreempt, PCB.PID, $"Attempted to preempt process not in Running state");
                 return;
             }
+
+            PCB.PreemptedTimeSlices++;
             SetStatus(PCB, ProgramStatus.Ready);
         }
 
@@ -195,15 +196,12 @@
             if (child == PCB.Null)
                 return -1;
 
-
-
-
             child.ArrivalTime = kernel.TickCount();
 
             AddToParentChildList(child);
             child.status = ProgramStatus.Ready;
             child.LastReadyTime = kernel.TickCount();
-            RegisterProcess(child, readyQueue);
+            RegisterProcess(child, readyQueues[0]);
 
             kernel.Log(LogCatalog.Fork(parent, child));
 
@@ -264,8 +262,6 @@
         {
             if (parent == PCB.Null)
                 return -1;
-
-
 
             var child = parent.FirstChild;
             if (child == PCB.Null)     //parent has no children? MAKE DECISION ON WHAT SHOULD HAPPEN WHEN NO CHILDREN CALLS WAIT

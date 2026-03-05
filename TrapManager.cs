@@ -22,11 +22,9 @@
                     kernel.Fork(PCB, cpuIndex);
                     break;
                 case INTRPT.Wait:
-                    kernel.RecordTimeslice(PCB, cpuIndex);
                     kernel.WaitForChild(PCB);
                     break;
                 case INTRPT.Exit:
-                    kernel.RecordTimeslice(PCB, cpuIndex);
                     kernel.Exit(PCB, GetRegister(cpuIndex, Reg.Z));
                     break;
                 case INTRPT.INT10:

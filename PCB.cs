@@ -42,7 +42,9 @@
         public int ExitCode { get; set; }
         public bool IsZombie { get; set; } = false;
         public bool IsWaitingForChild { get; set; } = false;
-
+        public int QueueLevel { get; set; } = 0;
+        public int TimeSlicesUsed { get; set; } = 0;
+        public int PreemptedTimeSlices { get; set; } = 0; //Number of time slices where process was preempted by timeslice expiration
         // Timing
         public int ArrivalTime { get; set; }            //Time when status is first set to ProgramStatus.Ready
         public int StartTime { get; set; } = -1;        //Time when status is first set to ProgramStatus.Running

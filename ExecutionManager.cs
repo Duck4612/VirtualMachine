@@ -26,11 +26,9 @@
                 case ExecutionResult.Continue:
                     break;
                 case ExecutionResult.Block:
-                    kernel.RecordTimeslice(PCB, i);
                     kernel.SetStatus(PCB, ProgramStatus.Waiting);
                     break;
                 case ExecutionResult.Halt:
-                    kernel.RecordTimeslice(PCB, i);
                     kernel.SetStatus(PCB, ProgramStatus.Terminated);
                     break;
                 case ExecutionResult.Trap t:
@@ -39,7 +37,6 @@
                     kernel.EnterUserMode(i); //switch back to user mode
                     break;
                 case ExecutionResult.Fault f:
-                    kernel.RecordTimeslice(PCB, i);
                     kernel.EnterKernelMode(i); //switch to kernel mode
                     kernel.ProcessFault(PCB, f.Error, f.Message);
                     kernel.EnterUserMode(i); //switch back to user mode

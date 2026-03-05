@@ -1,5 +1,4 @@
 ;short loop
-RANGE .WORD 100
 MVI R1 100
 MVI R2 1
 LOOP CMP R1 R2

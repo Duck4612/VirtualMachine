@@ -30,8 +30,8 @@ namespace VM
             this.systemClock = systemClock;
             this.Reboot = Reboot;
             
-            scheduler = new(cpu.Length, GetNextReady);
-            dispatcher = new(cpu, (PCB PCB) => SetStatus(PCB, ProgramStatus.Running));
+            scheduler = new(this, cpu.Length, GetNextReady);
+            dispatcher = new(cpu, (PCB PCB) => SetStatus(PCB, ProgramStatus.Running), RecordTimeslice);
             processManager = new(this);
             loaderManager = new(this, memory.Write);
             memoryManager = new(this, memory);
@@ -47,6 +47,7 @@ namespace VM
             systemClock.TickOccurred += Tick;
             processManager.PCBTerminating += dispatcher.SaveContextForTerminatingPCB;
             scheduler.ProcessPreempted += processManager.PreemptProcess;
+            scheduler.ProcessPreempted += dispatcher.PreemptProcess;
         }
 
         public void Tick(int tickCount)
@@ -55,12 +56,16 @@ namespace VM
             loaderManager.LoadJobQueue();
             for (int i = 0; i < cpu.Length; i++)
             {
-                var nextPCB = scheduler.Select(tickCount, i);
+                var nextPCB = scheduler.Select(i);
                 dispatcher.ContextSwitch(nextPCB, i);
                 executionManager.Execute(nextPCB, i);
+                scheduler.CheckPreemption(i);
             }
         }
 
+        //Scheduler API
+        public void SetSchedulingAlgorithm(ISchedulingAlgorithm algorithm) => scheduler.SetSchedulingAlgorithm(algorithm);
+        public void ProcessFinishedTimeslice(PCB PCB) => scheduler.CheckQueueLevel(PCB);
 
         //CPU API
         public void EnterKernelMode(int i) => cpu[i].EnterKernelMode();
@@ -85,14 +90,13 @@ namespace VM
         //ProcessManager API
         public PCB RegisterPCB(LoadInfo loadInfo) => processManager.RegisterPCB(loadInfo, TickCount());
         public PCB GetNextJob() => processManager.GetNextJob();
-        public PCB GetNextReady() => processManager.GetNextReady();
+        public PCB GetNextReady(int i) => processManager.GetNextReady(i);
         public void SetStatus(PCB PCB, ProgramStatus status) => processManager.SetStatus(PCB, status);
         public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
         public void TerminationTrapResult(int i, PCB PCB, ExecutionResult result) => executionManager.HandleExecutionResult(i, PCB, result);
         public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
         public void ProcessFault(PCB PCB, ErrorCode fault, string? errorMessage) => processManager.KillProcess(PCB, fault, errorMessage);
         public void WaitForChild(PCB parent) => processManager.Wait(parent);
-
 
 
         //DiagnosticsManager API

@@ -24,20 +24,43 @@ namespace VM
 {
     public static class LogCatalog
     {
-        private static LogInfo Log(string message, VerboseLevel level, VerboseFlags flag) => new LogInfo(message, level, flag);
+        private static LogInfo Log(string message, VerboseLevel level, VerboseFlags flag) => new (message, level, flag);
 
         //======================== VerboseFlags.Scheduler ========================
 
-        public static LogInfo TimeQuantumExpired(int cpuIndex, PCB pcb)
+        public static LogInfo TimeQuantumExpired(PCB PCB, int cpuIndex)
         {
-            var message = $"CPU {cpuIndex}: Time quantum expired for PID {pcb.PID}";
+            var message = $"CPU {cpuIndex}: Time quantum expired for PID {PCB.PID}";
+            var level = VerboseLevel.Info;
+            var flag = VerboseFlags.Scheduler;
+            return Log(message, level, flag);
+        }        
+        public static LogInfo PCBQueueLevelAdjusted(PCB PCB)
+        {
+            var message = $"Queue Level for {PCB.PID} set to {PCB.QueueLevel}";
             var level = VerboseLevel.Info;
             var flag = VerboseFlags.Scheduler;
             return Log(message, level, flag);
         }
-        public static LogInfo SchedulingDecision(int cpuIndex, PCB previous, PCB next)
+        public static LogInfo SchedulingDecision(int cpuIndex, PCB previous, PCB next, int quantum)
         {
-            var message = $"CPU {cpuIndex}: Scheduling {next.PID} (Previous: {previous.PID})";
+            var message = $"CPU {cpuIndex}: Scheduling {next.PID} (Previous: {previous.PID}) from queue level {next.QueueLevel} with a time quantum of {quantum}";
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.Scheduler;
+            return Log(message, level, flag);
+        }
+
+        public static LogInfo SchedulingAlgorithmSet(ISchedulingAlgorithm algorithm)
+        {
+            var message = $"Scheduling algorithm set to {algorithm}";
+            var level = VerboseLevel.Info;
+            var flag = VerboseFlags.Scheduler;
+            return Log(message, level, flag);
+        }
+
+        public static LogInfo TimeSliceFinished(PCB PCB)
+        {
+            var message = $"Finished timeslice for PID {PCB.PID} with queue level {PCB.QueueLevel} and {PCB.TimeSlicesUsed} time slices since queue level evaluation";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Scheduler;
             return Log(message, level, flag);

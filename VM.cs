@@ -16,6 +16,8 @@ namespace VM
         private const string verboseFlagUsage = "Usage: verbose flag [+flag|-flag]";
         private const string verboseFlags = "[none|scheduler|process|memory|traps|cpu|queues|error|all]";
         private const string verboseLevelUsage = "Usage: verbose level [none|info|detailed|debug|trace]";
+        private const string schedUsage = "Usage: sched <algorithm> [time quantum]";
+        private const string schedAlgorithms = "[fcfs|rr <time quantum>|mlq <base time quantum> <quantum ratio>]";
         private const string helpUsage = "For a help or a list of commands use 'help'";
 
         private const string quitUsage = "Quit : Quit the virtual machine.";
@@ -74,6 +76,9 @@ namespace VM
                 case "stats":
                     ProgramStats(command);
                     break;
+                case "sched":
+                    Sched(command);
+                    break;
                 case "ls":
                     kernel.LS();
                     break;
@@ -105,6 +110,45 @@ namespace VM
             Console.WriteLine(helpUsage);
         }
 
+
+        private void Sched(string[] command)
+        {
+            if (command.Length == 1)
+            {
+                Console.WriteLine(schedUsage);
+                Console.WriteLine(schedAlgorithms);
+                return;
+            }
+
+            switch (command[1])
+            {
+                case "fcfs":
+                    kernel.SetSchedulingAlgorithm(new FCFS());
+                    break;
+                case "rr":
+                    if (command.Length < 3 || !int.TryParse(command[2], out int timeQuantum) || timeQuantum <= 0)
+                    {
+                        Console.WriteLine("Invalid or missing time quantum for Round Robin scheduling.");
+                        Console.WriteLine(schedUsage);
+                        return;
+                    }
+                    kernel.SetSchedulingAlgorithm(new RoundRobin(timeQuantum));
+                    break;
+                case "mlq":
+                    if (command.Length < 4 || !int.TryParse(command[2], out timeQuantum) || !int.TryParse(command[3], out int quantumRatio) || timeQuantum <= 0)
+                    {
+                        Console.WriteLine("Invalid or missing time quantum for Round Robin scheduling.");
+                        Console.WriteLine(schedUsage);
+                        return;
+                    }
+                    kernel.SetSchedulingAlgorithm(new MultiLevelFeedback(timeQuantum, quantumRatio));
+                    break;
+                default:
+                    Console.WriteLine("Unknown scheduling algorithm: {0}", command[1]);
+                    Console.WriteLine(schedUsage);
+                    break;
+            }
+        }
         private void Gantt(string[] command)
         {
             if (command.Length == 1)
