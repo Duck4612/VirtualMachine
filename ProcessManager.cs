@@ -6,6 +6,7 @@
         private readonly ProcessQueue jobQueue;
         private readonly ProcessQueue[] readyQueues;
         private readonly ProcessQueue waitQueue;
+        private readonly ProcessQueue terminatingQueue;
         public readonly Dictionary<int, PCB> processTable;
         public event Action<PCB>? PCBTerminating;
         public ProcessManager(Kernel kernel)
@@ -15,6 +16,7 @@
 
             readyQueues = [new ("First Ready"), new ("Second Ready"), new ("FCFS Ready")];
             waitQueue = new ProcessQueue("Wait");
+            terminatingQueue = new ProcessQueue("Terminating");
             processTable = new();
         }
 
@@ -145,7 +147,7 @@
                 case ProgramStatus.Terminated:
                     PCBTerminating?.Invoke(PCB);                    
                     PCB.CompletionTime = now;
-                    ReapProcess(PCB);
+                    terminatingQueue.Push(PCB);
                     break;
             }
         }
@@ -164,8 +166,35 @@
             SetStatus(PCB, ProgramStatus.Ready);
         }
 
+        public TickInfo RecordTickInfo(int tickCount)
+        {
+            var ProcessStates = new Dictionary<int,ProgramStatus>();
+            var arrivals = new Dictionary<int, int>();
+            var completions = new Dictionary<int, int>();
+            foreach (var kvp in processTable)
+            {
+                ProcessStates[kvp.Key] = kvp.Value.status;
+                if (kvp.Value.ArrivalTime == tickCount)
+                    arrivals[kvp.Key] = tickCount;
+                if (kvp.Value.CompletionTime == tickCount)
+                    completions[kvp.Key] = tickCount;
+            }
+
+            return new TickInfo(tickCount, arrivals, completions, ProcessStates);
+        }
 
         public void KillProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null) => ReapProcess(PCB, errorCode, errorMessage);
+
+        public void ReapProcesses()
+        {
+            var toReap = terminatingQueue.Pop();
+            while (toReap != PCB.Null)
+            {
+                ReapProcess(toReap);
+                toReap = terminatingQueue.Pop();
+            }
+        }
+
         private void ReapProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null)
         {
             if (errorCode != null)

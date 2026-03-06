@@ -59,8 +59,13 @@ namespace VM
                 var nextPCB = scheduler.Select(i);
                 dispatcher.ContextSwitch(nextPCB, i);
                 executionManager.Execute(nextPCB, i);
+            }
+            diagnosticsManager.RecordTickInfo(processManager.RecordTickInfo(tickCount));
+            for (int i = 0; i < cpu.Length; i++)
+            {
                 scheduler.CheckPreemption(i);
             }
+            processManager.ReapProcesses();
         }
 
         //Scheduler API
@@ -117,6 +122,7 @@ namespace VM
         public void ClearGanttRecords() => diagnosticsManager.ClearGanttRecords();
         public void PrintSchedulingStats() => diagnosticsManager.SchedulingStats();
         public void ClearSchedulingRecords() => diagnosticsManager.ClearSchedulingRecords();
+        
 
 
         //LoaderManager API

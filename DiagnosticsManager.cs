@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Diagnostics;
+using System.Text;
 namespace VM
 {
     public class DiagnosticsManager
@@ -6,10 +7,20 @@ namespace VM
         private readonly Kernel kernel;
         private readonly Dictionary<int, List<ErrorInfo>> errors;
         private readonly Dictionary<int, SchedulingStats> schedulingStats;
+        private readonly List<ExecutionSlice> timeline = [];
+
+        private readonly List<TickInfo> tickInfo = [];
+
+        private const char runningChar = '█';
+        private const char waitingChar = '░';
+        private const char readyChar = '▒';
+        private const char idleChar = ' ';
+        private const char errorChar = 'X';
+        private const char arrivalChar = '[';//'▲';
+        private const char completionChar = ']';//'▼';
 
         public VerboseLevel CurrentLevel { get; set; }
         public VerboseFlags EnabledFlags { get; set; }
-        private readonly List<ExecutionSlice> timeline = [];
 
 
         public DiagnosticsManager(Kernel kernel)
@@ -129,14 +140,99 @@ namespace VM
 
         //==================== Block Message Body Functions ==========================
 
-        public void GanttChart() => Console.WriteLine(GanttChartBlock(timeline.OrderBy(s => s.Start).ToList()));
-        public string GanttChartBlock(List<ExecutionSlice> records)
+        public void GanttChart() => Console.WriteLine(GanttChartBlock());
+        public string GanttChartBlock()
         {
             var title = "GANTT CHART";
-            var body = GanttChartBody(timeline.OrderBy(s => s.Start).ToList());
+            var body = GanttChartBody();
             var message = FormatBlockMessage(title, body);
             return message;
         }
+
+        private string GanttChartBody()
+        {
+            if (tickInfo.Count == 0)
+                return "No execution data.";
+
+            int globalStart = tickInfo.Min(r => r.TickCount);
+            int globalEnd = tickInfo.Max(r => r.TickCount);
+            int totalWidth = globalEnd - globalStart + 1;
+            int segmentWidth = 80;
+
+            var sb = new StringBuilder();
+
+            int totalTicks = tickInfo.Count;
+
+            var PIDS = tickInfo
+                .SelectMany(t => t.ProcessStates.Keys)
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+
+            var timeline = new Dictionary<int, char[]>();
+
+            foreach (var PID in PIDS)
+            {
+                timeline[PID] = [.. Enumerable.Repeat(' ', totalTicks)];
+            }
+
+            for (int t = 0; t < totalTicks; t++)
+            {
+                var tick = tickInfo[t];
+
+                foreach (var PID in tick.ProcessStates.Keys)
+                {
+                    switch (tick.ProcessStates[PID])
+                    {
+                        case ProgramStatus.Ready:
+                            timeline[PID][t] = readyChar;
+                            break;
+                        case ProgramStatus.Running:
+                            timeline[PID][t] = runningChar;
+                            break;
+                        case ProgramStatus.Waiting:
+                            timeline[PID][t] = waitingChar;
+                            break;
+                    }
+                }
+
+                foreach (var kvp in tick.arrivals)
+                {
+                    Console.WriteLine(tick.TickCount);
+                    Console.WriteLine(kvp.Value);
+                    Console.WriteLine();
+                    if (tick.TickCount == kvp.Value)
+                        timeline[kvp.Key][t] = arrivalChar;
+                }
+
+                foreach (var kvp in tick.completions)
+                {
+                    if (tick.TickCount == kvp.Value)
+                        timeline[kvp.Key][t] = completionChar;
+                }
+            }
+
+            for (int start = 0; start < totalTicks; start += segmentWidth)
+            {
+                int end = Math.Min(start + segmentWidth, totalTicks);
+
+                sb.Append($"\n{tickInfo[start].TickCount} ----- {tickInfo[end-1].TickCount}\n");
+
+                foreach (var PID in PIDS)
+                {
+                    sb.Append($"PID {PID,-3}| ");
+
+                    for (int t = start; t < end; t++)
+                    {
+                        sb.Append(timeline[PID][t]);
+                    }
+                    sb.Append('\n');
+                }
+            }
+            return sb.ToString();
+        }
+
+
         private string GanttChartBody(List<ExecutionSlice> records)
         {
             if (records == null || records.Count == 0)
@@ -318,6 +414,12 @@ namespace VM
             timeline.Add(new ExecutionSlice(PCB.PID, PCB.LastStartRunTime, now, cpuIndex));
         }
 
+        public void RecordTickInfo(TickInfo info)
+        {
+            if (info.arrivals.Count == 0 && info.completions.Count == 0 && info.ProcessStates.Count == 0)
+                return;
+            tickInfo.Add(info);
+        }
         public void RecordSchedulingStats(PCB PCB)
         {
             schedulingStats[PCB.PID] = new SchedulingStats(
@@ -332,6 +434,7 @@ namespace VM
         public void ClearGanttRecords()
         {
             timeline.Clear();
+            tickInfo.Clear();
         }
 
         public void ClearSchedulingRecords()
