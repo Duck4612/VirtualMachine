@@ -21,7 +21,7 @@ namespace VM
                 int PC = reader.ReadInt32();
                 int loaderAddress = reader.ReadInt32();
 
-                var info = new LoadInfo(bSize, PC, loaderAddress, Path.GetFileName(filePath));
+                var info = new LoadInfo(bSize, PC, loaderAddress, filePath);
 
                 return LoadResult.Ok(info);
             }
@@ -34,6 +34,7 @@ namespace VM
         public static void LoadPCB(PCB PCB, Action<int, byte> writeMemory)
         {
             LoadProgram(PCB.path, PCB.registers.BR, PCB.registers.SL, writeMemory);
+            PCB.path = Path.GetFileName(PCB.path);
         }
 
         public static void LoadProgram(string path, int baseAddress, int size, Action<int, byte> writeMemory)

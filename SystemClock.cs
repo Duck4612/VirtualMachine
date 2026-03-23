@@ -1,13 +1,13 @@
 ﻿namespace VM
 {
-    public class SystemClock
+    public class SystemClock : ISystemClock
     {
         private bool running = false;
         public int TickCount { get; set; } = 0;
 
         public event Action<int>? TickOccurred;
 
-        public void Start(int tickIntervalMs = 100)
+        public void Start(int tickIntervalMs = 3)
         {
             running = true;
 
@@ -15,7 +15,8 @@
             {
                 while (running)
                 {
-                    Thread.Sleep(tickIntervalMs);
+                    if (tickIntervalMs > 0)
+                        Thread.Sleep(tickIntervalMs);
                     TickOccurred?.Invoke(TickCount);
                     IncrementTick();
                 }

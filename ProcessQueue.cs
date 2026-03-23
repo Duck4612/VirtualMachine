@@ -55,6 +55,7 @@ namespace VM
                 Tail.QueuePointer = PCB;
                 Tail = PCB;
             }
+
             Tail.QueuePointer = PCB.Null;
         }
 

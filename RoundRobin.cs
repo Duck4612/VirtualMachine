@@ -12,14 +12,14 @@ namespace VM
             return $"{Name} (Time Quantum: {timeQuantum})";
         }
 
-        public SchedulingDecision Schedule(Func<int, PCB> getNextJob, SchedulingDecision lastDecision)
+        public SchedulingDecision Schedule(Func<int, PCB> getNextReady, SchedulingDecision lastDecision)
         {
             if (lastDecision.PCB.status == ProgramStatus.Running && lastDecision.TimeUntilPremption > 0)
             {
                 return new SchedulingDecision(PCB: lastDecision.PCB, timeUntilPremption: lastDecision.TimeUntilPremption - 1);
             }
 
-            return new SchedulingDecision(PCB: getNextJob(0), timeUntilPremption: timeQuantum-1);
+            return new SchedulingDecision(PCB: getNextReady(0), timeUntilPremption: timeQuantum-1);
         }
     }
 }

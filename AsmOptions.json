@@ -1,0 +1,6 @@
+{
+  "InputFile": "sleep.asm",
+  "OutputFile": "sleep2.osx",
+  "LoaderAddress": 440,
+  "Verbose": 2
+}

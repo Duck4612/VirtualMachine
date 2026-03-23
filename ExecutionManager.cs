@@ -32,14 +32,13 @@
                     kernel.SetStatus(PCB, ProgramStatus.Terminated);
                     break;
                 case ExecutionResult.Trap t:
-                    kernel.EnterKernelMode(i); //switch to kernel mode
+                    kernel.EnterKernelMode(PCB, i); //switch to kernel mode
                     kernel.HandleTrap(PCB, i, t.Interrupt);
-                    kernel.EnterUserMode(i); //switch back to user mode
+                    kernel.EnterUserMode(PCB, i); //switch back to user mode
                     break;
                 case ExecutionResult.Fault f:
-                    kernel.EnterKernelMode(i); //switch to kernel mode
+                    kernel.EnterKernelMode(PCB, i); //switch to kernel mode
                     kernel.ProcessFault(PCB, f.Error, f.Message);
-                    kernel.EnterUserMode(i); //switch back to user mode
                     break;
             }
         }

@@ -11,7 +11,8 @@ namespace VM
     public class Kernel
     {
         private readonly CPU[] cpu;
-        private readonly SystemClock systemClock;
+        private readonly ISystemClock systemClock;
+        private readonly Sleep Sleeper = new();
 
         public readonly ProcessManager processManager;
         private readonly LoaderManager loaderManager;
@@ -21,23 +22,27 @@ namespace VM
         private readonly TrapManager trapManager;
         private readonly Scheduler scheduler;
         private readonly Dispatcher dispatcher;
+        private readonly IOManager ioManager;
+        public event Action? ReportIdle;
 
         public readonly Action Reboot;
 
-        public Kernel(MainMemory memory, CPU[] cpu, SystemClock systemClock, Action Reboot)
+        public Kernel(MainMemory memory, CPU[] cpu, ISystemClock systemClock, Action Reboot)
         {
             this.cpu = cpu;
             this.systemClock = systemClock;
             this.Reboot = Reboot;
             
             scheduler = new(this, cpu.Length, GetNextReady);
-            dispatcher = new(cpu, (PCB PCB) => SetStatus(PCB, ProgramStatus.Running), RecordTimeslice);
+            dispatcher = new(cpu, (PCB PCB) => SetStatus(PCB, ProgramStatus.Running));
             processManager = new(this);
-            loaderManager = new(this, memory.Write);
+            loaderManager = new(this, WriteToMemory);
             memoryManager = new(this, memory);
             executionManager = new(this, cpu);
             diagnosticsManager = new(this);
-            trapManager = new(this, (int cpuIndex, Reg reg) => cpu[cpuIndex].GetRegister((int)reg));
+            trapManager = new(this);
+            ioManager = new(this);
+            ioManager.ConnectWaitable(Sleeper);
 
             SetEventSubscriptions();
         }
@@ -54,13 +59,18 @@ namespace VM
         {
             loaderManager.AdmitArrivals(tickCount);
             loaderManager.LoadJobQueue();
+            PCB[] runningThisTick = new PCB[cpu.Length];
             for (int i = 0; i < cpu.Length; i++)
             {
                 var nextPCB = scheduler.Select(i);
                 dispatcher.ContextSwitch(nextPCB, i);
+                runningThisTick[i] = nextPCB;
                 executionManager.Execute(nextPCB, i);
             }
-            diagnosticsManager.RecordTickInfo(processManager.RecordTickInfo(tickCount));
+            diagnosticsManager.RecordTickInfo(processManager.RecordTickInfo(tickCount, runningThisTick));
+
+            ioManager.HandleIO(tickCount);
+
             for (int i = 0; i < cpu.Length; i++)
             {
                 scheduler.CheckPreemption(i);
@@ -68,13 +78,24 @@ namespace VM
             processManager.ReapProcesses();
         }
 
+        public void ReportIfIdle(int processCount)
+        {
+            if (processCount > 0)
+                return;
+            ReportIdle?.Invoke();
+        }
+
+        //IOManager API
+        public void Sleep(PCB PCB) => ioManager.Wait(PCB, Sleeper);
+
         //Scheduler API
         public void SetSchedulingAlgorithm(ISchedulingAlgorithm algorithm) => scheduler.SetSchedulingAlgorithm(algorithm);
         public void ProcessFinishedTimeslice(PCB PCB) => scheduler.CheckQueueLevel(PCB);
 
         //CPU API
-        public void EnterKernelMode(int i) => cpu[i].EnterKernelMode();
-        public void EnterUserMode(int i) => cpu[i].EnterUserMode();
+        public void EnterKernelMode(PCB PCB, int i) => dispatcher.EnterKernelMode(PCB, i);
+        public void EnterUserMode(PCB PCB, int i) => dispatcher.EnterUserMode(PCB, i);
+
 
 
         //MemoryManager API
@@ -98,21 +119,21 @@ namespace VM
         public PCB GetNextReady(int i) => processManager.GetNextReady(i);
         public void SetStatus(PCB PCB, ProgramStatus status) => processManager.SetStatus(PCB, status);
         public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
-        public void TerminationTrapResult(int i, PCB PCB, ExecutionResult result) => executionManager.HandleExecutionResult(i, PCB, result);
+        public void TrapResult(int i, PCB PCB, ExecutionResult result) => executionManager.HandleExecutionResult(i, PCB, result);
         public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
         public void ProcessFault(PCB PCB, ErrorCode fault, string? errorMessage) => processManager.KillProcess(PCB, fault, errorMessage);
         public void WaitForChild(PCB parent) => processManager.Wait(parent);
+        public ProcessQueue[] QueueDump() => processManager.QueueDump();
 
 
         //DiagnosticsManager API
+        public Dictionary<int, SchedulingStats> GetSchedulingStats() => diagnosticsManager.GetSchedulingStats();
         public void LogError(ErrorCode errorCode, int PID = 0, string? message = null) => diagnosticsManager.LogError(errorCode, PID, message);
         public void Log(LogInfo logInfo) => diagnosticsManager.Log(logInfo);
-
-        public string MemoryDump(int lower, int upper) => diagnosticsManager.DumpMemoryRange(lower, upper);
+        public void MemoryDump(PCB PCB) => diagnosticsManager.MemoryDump(PCB);
         public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed) => diagnosticsManager.CoreDump(PCB, level);
         public void ErrorDump(PCB PCB) => diagnosticsManager.ErrorDump(PCB);
         public void ErrorDump() => diagnosticsManager.ErrorDump();
-        public void RecordTimeslice(PCB PCB, int cpuIndex) => diagnosticsManager.RecordTimeslice(PCB, cpuIndex);
         public void RecordSchedulingStats(PCB PCB) => diagnosticsManager.RecordSchedulingStats(PCB);
         public void DisplayVerboseSettings() => diagnosticsManager.DisplayVerboseSettings();
         public void EnableVerboseFlag(VerboseFlags flag) => diagnosticsManager.EnableFlag(flag);
@@ -122,8 +143,13 @@ namespace VM
         public void ClearGanttRecords() => diagnosticsManager.ClearGanttRecords();
         public void PrintSchedulingStats() => diagnosticsManager.SchedulingStats();
         public void ClearSchedulingRecords() => diagnosticsManager.ClearSchedulingRecords();
-        
-
+        public void DebugDump() => diagnosticsManager.DebugDump();
+        public void DisableGantt() => diagnosticsManager.TrackTickInfo = false;
+        public string MLQDebug()
+        {
+            var avgRemaining = processManager.processTable.Values.Select(pcb => pcb.registers.R3).Average();
+            return $"Average ticks remaining: {avgRemaining}";
+        }
 
         //LoaderManager API
         public void SubmitPrograms(List<(string path, int arrival)> programs) => loaderManager.SubmitPrograms(programs);

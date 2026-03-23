@@ -16,7 +16,6 @@
         }
 
 
-
         public PCB Select(int i)
         {
             var previousPCB = lastSelected[i].PCB;
@@ -60,6 +59,8 @@
             if (Algorithm.Name != "Multi-Level Queue")
             {
                 PCB.QueueLevel = 0;
+                PCB.PreemptedTimeSlices = 0;
+                PCB.TimeSlicesUsed = 0;
                 return;
             }
 
@@ -70,16 +71,15 @@
             {
                 case 1:
                     PCB.QueueLevel = Math.Max(PCB.QueueLevel - 1, minimumQueueLevel);
-                    kernel.Log(LogCatalog.PCBQueueLevelAdjusted(PCB));
                     break;
                 case < .8:
                     PCB.QueueLevel = Math.Min(PCB.QueueLevel + 1, maximumQueueLevel);
-                    kernel.Log(LogCatalog.PCBQueueLevelAdjusted(PCB));
                     break;
                 default:
                     break;
             }
-
+            kernel.Log(LogCatalog.PCBQueueLevelAdjusted(PCB, successRate));
+            PCB.PreemptedTimeSlices = 0;
             PCB.TimeSlicesUsed = 0;            
         }
     }

@@ -12,6 +12,8 @@
         INT11 = 11,
         INT12 = 12,
 
+        Sleep = 20,
+
         Print0 = 30,
         Print1 = 31,
         Print2 = 32,
@@ -19,5 +21,7 @@
         Print4 = 34,
         Print5 = 35,
 
+        IOSimulation = 50,
+        QueueLevelOutput = 51,
     }
 }

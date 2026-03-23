@@ -1,7 +1,4 @@
-﻿using System;
-using System.Text;
-
-//Info
+﻿//Info
 //  Fork
 //  Exit
 //  ContextSwitch
@@ -28,16 +25,10 @@ namespace VM
 
         //======================== VerboseFlags.Scheduler ========================
 
-        public static LogInfo TimeQuantumExpired(PCB PCB, int cpuIndex)
+
+        public static LogInfo PCBQueueLevelAdjusted(PCB PCB, double successRate)
         {
-            var message = $"CPU {cpuIndex}: Time quantum expired for PID {PCB.PID}";
-            var level = VerboseLevel.Info;
-            var flag = VerboseFlags.Scheduler;
-            return Log(message, level, flag);
-        }        
-        public static LogInfo PCBQueueLevelAdjusted(PCB PCB)
-        {
-            var message = $"Queue Level for {PCB.PID} set to {PCB.QueueLevel}";
+            var message = $"{successRate * 100,2}% of timeslices for {PCB.PID} finished without preemption -> Queue Level set to {PCB.QueueLevel}";
             var level = VerboseLevel.Info;
             var flag = VerboseFlags.Scheduler;
             return Log(message, level, flag);
@@ -45,6 +36,14 @@ namespace VM
         public static LogInfo SchedulingDecision(int cpuIndex, PCB previous, PCB next, int quantum)
         {
             var message = $"CPU {cpuIndex}: Scheduling {next.PID} (Previous: {previous.PID}) from queue level {next.QueueLevel} with a time quantum of {quantum}";
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.Scheduler;
+            return Log(message, level, flag);
+        }
+
+        public static LogInfo TimeQuantumExpired(PCB PCB, int cpuIndex)
+        {
+            var message = $"CPU {cpuIndex}: Time quantum expired for PID {PCB.PID}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Scheduler;
             return Log(message, level, flag);
@@ -61,6 +60,24 @@ namespace VM
         public static LogInfo TimeSliceFinished(PCB PCB)
         {
             var message = $"Finished timeslice for PID {PCB.PID} with queue level {PCB.QueueLevel} and {PCB.TimeSlicesUsed} time slices since queue level evaluation";
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.Scheduler;
+            return Log(message, level, flag);
+        }
+
+        public static LogInfo ProcessesWakingUp(List<PCB> PCBs, int tickCount, IWaitable waitable)
+        {
+            string message = "";
+            if (PCBs.Count > 0)
+            {
+                message += "PIDs ";
+                foreach (var PCB in PCBs)
+                {
+                    message += $" {PCB.PID}";
+                }
+                message += $" finished waiting on {waitable} at tickcount {tickCount}";
+            }
+
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Scheduler;
             return Log(message, level, flag);

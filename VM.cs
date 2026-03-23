@@ -58,6 +58,9 @@ namespace VM
                 case "osx":
                     Assemble(command);
                     break;
+                case "asmb":
+                    Assembler(command);
+                    break;
                 case "load":
                     Load(command);
                     break;
@@ -81,6 +84,9 @@ namespace VM
                     break;
                 case "ls":
                     kernel.LS();
+                    break;
+                case "debug":
+                    kernel.DebugDump();
                     break;
                 case "reboot":
                     kernel.Reboot();
@@ -274,14 +280,8 @@ namespace VM
         }
 
 
-        private void Load(string[] command, bool verbose = false)
+        private void Load(string[] command)
         {
-            if (command.Contains("-vb"))
-            {
-                Load([.. command.Where(c => c != "-vb")], verbose: true);
-                return;
-            }
-
             if (command.Length != 2)
             {
                 Console.WriteLine(loadUsage);
@@ -290,9 +290,9 @@ namespace VM
 
             string path = command[1];
             var program = new List<(string path, int arrival)>
-        {
-            (path, -1)
-        };
+            {
+                (path, -1)
+            };
             kernel.SubmitPrograms(program);
         }
 
@@ -387,6 +387,30 @@ namespace VM
                 if (proc.ExitCode != 0)
                     Console.WriteLine(proc.StandardError.ReadToEnd());
             }
+        }
+
+        private void Assembler(string[] command) //replace this with an Assembly manager in kernel or something similar
+        {
+            var args = "";
+            foreach (var arg in command.Where(c => c != "asmb"))
+            {
+                args += arg + " ";
+            }
+            
+            var psi = new ProcessStartInfo
+            { 
+                FileName = "Assembler.exe",
+                Arguments = args,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+
+            using var proc = Process.Start(psi);
+            proc!.WaitForExit();
+            Console.WriteLine(proc.StandardOutput.ReadToEnd());
+            if (proc.ExitCode != 0)
+                Console.WriteLine(proc.StandardError.ReadToEnd());
         }
 
         private void Errordump(string[] command)

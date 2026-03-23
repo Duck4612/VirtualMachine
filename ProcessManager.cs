@@ -33,6 +33,21 @@
         private int PIDCounter = 1;
         private int AssignPID() => PIDCounter++;
 
+        //public 
+
+        public ProcessQueue[] QueueDump()
+        {
+            var queues = new ProcessQueue[readyQueues.Length + 3];
+            queues[0] = jobQueue;
+            for (int i = 0; i < readyQueues.Length; i++)
+            {
+                queues[i + 1] = readyQueues[i];
+            }
+            queues[^2] = waitQueue;
+            queues[^1] = terminatingQueue;
+            return queues;
+        }
+
         private PCB CreatePCB(LoadInfo loadInfo) => new(AssignPID(), loadInfo.BSize, loadInfo.PC, loadInfo.LoaderAddress, loadInfo.FilePath);
         private PCB ChildPCB(PCB parent, (int, int) addressBounds) => new(AssignPID(), parent, addressBounds);
 
@@ -87,7 +102,6 @@
                 ResolveNewStatus(PCB, ProgramStatus.Terminated, now); //kill process on invalid transition
                 return;
             }
-
             kernel.Log(LogCatalog.StatusChange(PCB, oldStatus, newStatus));
 
             PCB.status = newStatus;
@@ -166,7 +180,7 @@
             SetStatus(PCB, ProgramStatus.Ready);
         }
 
-        public TickInfo RecordTickInfo(int tickCount)
+        public TickInfo RecordTickInfo(int tickCount, PCB[] runningThisTick)
         {
             var ProcessStates = new Dictionary<int,ProgramStatus>();
             var arrivals = new Dictionary<int, int>();
@@ -180,6 +194,10 @@
                     completions[kvp.Key] = tickCount;
             }
 
+            foreach (var PCB in runningThisTick)
+                if (PCB != PCB.Null)
+                    ProcessStates[PCB.PID] = ProgramStatus.Running;
+
             return new TickInfo(tickCount, arrivals, completions, ProcessStates);
         }
 
@@ -188,8 +206,10 @@
         public void ReapProcesses()
         {
             var toReap = terminatingQueue.Pop();
+            
             while (toReap != PCB.Null)
             {
+                kernel.Log(new LogInfo($"Reaping {toReap.PID}", VerboseLevel.Debug, VerboseFlags.Error));
                 ReapProcess(toReap);
                 toReap = terminatingQueue.Pop();
             }
@@ -208,6 +228,8 @@
             kernel.FreeMemory(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL - 1);
             kernel.RecordSchedulingStats(PCB);
             processTable.Remove(PCB.PID);
+            kernel.ReportIfIdle(processTable.Count);
+            terminatingQueue.Remove(PCB);
         }
 
         public int Fork(PCB parent)
@@ -282,7 +304,7 @@
             }
 
             kernel.Log(LogCatalog.Exit(PCB, exitCode));
-            ReapProcess(PCB);
+            SetStatus(PCB, ProgramStatus.Terminated);
         }
 
 
@@ -301,7 +323,7 @@
                 if (child.IsZombie)
                 {
                     int pid = child.PID;
-                    ReapProcess(child);
+                    SetStatus(child, ProgramStatus.Terminated);
                     return pid;
                 }
 

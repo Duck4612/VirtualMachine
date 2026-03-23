@@ -4,23 +4,13 @@
     {
         public VirtualMachine()
         {
-            Memory = new MainMemory();
-            Cpu = new CPU[1];
-
-            for (int i = 0; i < Cpu.Length; i++)
-            {
-                Cpu[i] = new CPU(Memory);
-            }
-
-            SystemClock = new SystemClock();
-            kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
-            Shell = new VM(kernel);
+            SetupKernel();
         }
 
-        public CPU[] Cpu { get; }
-        public MainMemory Memory { get; }
-        public SystemClock SystemClock { get; set; }
-        public Kernel kernel { get; set; }
+        public CPU[] Cpu { get; set; }
+        public MainMemory Memory { get; set; }
+        public ISystemClock SystemClock { get; set; }
+        public Kernel Kernel { get; set; }
         public IShell Shell { get; set; }
 
         public void Initialize()
@@ -33,10 +23,23 @@
 
         private void Reboot()
         {
-            kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
-            Shell = new VM(kernel);
-            SystemClock.TickCount = 0;
+            Console.WriteLine("Rebooting...\n");
+            SetupKernel();
             Initialize();
+        }
+
+        private void SetupKernel()
+        {
+            Memory = new MainMemory();
+            Cpu = new CPU[1];
+            SystemClock = new SystemClock();
+            for (int i = 0; i < Cpu.Length; i++)
+            {
+                Cpu[i] = new CPU(Memory);
+            }
+
+            Kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
+            Shell = new VM(Kernel);
         }
     }
 }

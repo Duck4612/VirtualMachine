@@ -10,6 +10,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VM.Test", "..\VM.Test\VM.Te
 		{279F8A31-8342-4702-A198-78F18729B610} = {279F8A31-8342-4702-A198-78F18729B610}
 	EndProjectSection
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Assembler", "..\Assembler\Assembler.csproj", "{9214C156-6AE6-4E41-87B6-8A3754DEFB1D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuantumTest", "..\QuantumTest\QuantumTest.csproj", "{58D34BF8-5B31-47FC-B8A9-18F34968D0FB}"
+	ProjectSection(ProjectDependencies) = postProject
+		{279F8A31-8342-4702-A198-78F18729B610} = {279F8A31-8342-4702-A198-78F18729B610}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,6 +31,14 @@ Global
 		{74B8981E-B2E3-48BA-800C-345143CF327E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{74B8981E-B2E3-48BA-800C-345143CF327E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{74B8981E-B2E3-48BA-800C-345143CF327E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9214C156-6AE6-4E41-87B6-8A3754DEFB1D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9214C156-6AE6-4E41-87B6-8A3754DEFB1D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9214C156-6AE6-4E41-87B6-8A3754DEFB1D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9214C156-6AE6-4E41-87B6-8A3754DEFB1D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{58D34BF8-5B31-47FC-B8A9-18F34968D0FB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{58D34BF8-5B31-47FC-B8A9-18F34968D0FB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{58D34BF8-5B31-47FC-B8A9-18F34968D0FB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{58D34BF8-5B31-47FC-B8A9-18F34968D0FB}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

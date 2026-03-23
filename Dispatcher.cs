@@ -1,11 +1,28 @@
 ﻿namespace VM
 {
-    public class Dispatcher(CPU[] CPU, Action<PCB> SetRunning, Action<PCB, int> RecordTimeslice)
+    public class Dispatcher(CPU[] CPU, Action<PCB> SetRunning)
     {
         private readonly PCB[] loadedPCB = PCB.Array(CPU.Length);
-        private readonly Action<PCB, int> RecordTimeslice = RecordTimeslice;
         private readonly CPU[] cpu = CPU;
         private readonly Action<PCB> SetRunning = SetRunning;
+
+        public void EnterKernelMode(PCB PCB, int i)
+        {
+            cpu[i].EnterKernelMode();
+            if (PCB != PCB.Null)
+            {
+                PCB.registers = cpu[i].SaveContext();
+                loadedPCB[i] = PCB.Null;
+            }
+        }
+
+        public void EnterUserMode(PCB PCB, int i)
+        {
+            if (PCB != PCB.Null)
+                cpu[i].LoadContext(PCB.registers);
+            cpu[i].EnterUserMode();
+        }
+
         public void ContextSwitch(PCB nextPCB, int cpuIndex)
         {
             if (nextPCB == loadedPCB[cpuIndex])
@@ -14,12 +31,12 @@
             if (loadedPCB[cpuIndex] != PCB.Null)
             {
                 SaveRegisters(cpuIndex);
-
             }
 
             if (nextPCB != PCB.Null)
             {
-                SetRunning(nextPCB);
+                if (nextPCB.status != ProgramStatus.Running)
+                    SetRunning(nextPCB);
                 cpu[cpuIndex].LoadContext(nextPCB.registers);
             }
 
@@ -28,7 +45,6 @@
 
         private void SaveRegisters(int cpuIndex)
         {
-            RecordTimeslice(loadedPCB[cpuIndex], cpuIndex);
             loadedPCB[cpuIndex].registers = cpu[cpuIndex].SaveContext();
         }
 

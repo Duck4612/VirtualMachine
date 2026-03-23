@@ -1,5 +1,5 @@
 ;short loop
-MVI R1 100
+MVI R1 10
 MVI R2 1
 LOOP CMP R1 R2
 SUB R1 R1 R2

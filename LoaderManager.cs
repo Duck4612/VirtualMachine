@@ -87,7 +87,7 @@
             if (PCB == PCB.Null)
                 return;
             Loader.LoadPCB(PCB, Write);
-            kernel.MemoryDump(PCB.registers.BR, PCB.registers.BR + PCB.registers.SL - 1);
+            kernel.MemoryDump(PCB);
             kernel.SetStatus(PCB, ProgramStatus.Ready);
         }
 

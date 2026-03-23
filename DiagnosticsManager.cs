@@ -1,5 +1,4 @@
-﻿using System.Diagnostics;
-using System.Text;
+﻿using System.Text;
 namespace VM
 {
     public class DiagnosticsManager
@@ -7,7 +6,7 @@ namespace VM
         private readonly Kernel kernel;
         private readonly Dictionary<int, List<ErrorInfo>> errors;
         private readonly Dictionary<int, SchedulingStats> schedulingStats;
-        private readonly List<ExecutionSlice> timeline = [];
+        public bool TrackTickInfo { get; set; } = true;
 
         private readonly List<TickInfo> tickInfo = [];
 
@@ -16,8 +15,10 @@ namespace VM
         private const char readyChar = '▒';
         private const char idleChar = ' ';
         private const char errorChar = 'X';
-        private const char arrivalChar = '[';//'▲';
-        private const char completionChar = ']';//'▼';
+        private const char arrivalChar = '[';
+        private const char completionChar = ']';
+        private const char timelinePostChar = '|';
+        private const char timelineFillerChar = '-';
 
         public VerboseLevel CurrentLevel { get; set; }
         public VerboseFlags EnabledFlags { get; set; }
@@ -26,8 +27,8 @@ namespace VM
         public DiagnosticsManager(Kernel kernel)
         {
             this.kernel = kernel;
-            errors = new();
-            schedulingStats = new();
+            errors = [];
+            schedulingStats = [];
             CurrentLevel = VerboseLevel.Info;
             EnabledFlags = VerboseFlags.Process;
         }
@@ -157,7 +158,15 @@ namespace VM
             int globalStart = tickInfo.Min(r => r.TickCount);
             int globalEnd = tickInfo.Max(r => r.TickCount);
             int totalWidth = globalEnd - globalStart + 1;
-            int segmentWidth = 80;
+            int segmentWidth = 200;
+            int baseTimelineMarkerFrequency = 10;
+            int frequencyMultiplier = 1;
+            while (baseTimelineMarkerFrequency * frequencyMultiplier < globalEnd.ToString().Length + 2)
+            {
+                frequencyMultiplier += 1;
+            }
+
+            var timelineMarkerFrequency = baseTimelineMarkerFrequency * frequencyMultiplier;
 
             var sb = new StringBuilder();
 
@@ -198,9 +207,6 @@ namespace VM
 
                 foreach (var kvp in tick.arrivals)
                 {
-                    Console.WriteLine(tick.TickCount);
-                    Console.WriteLine(kvp.Value);
-                    Console.WriteLine();
                     if (tick.TickCount == kvp.Value)
                         timeline[kvp.Key][t] = arrivalChar;
                 }
@@ -212,11 +218,47 @@ namespace VM
                 }
             }
 
+            char[] timelineTimestamps = [.. Enumerable.Repeat(' ', totalTicks)];
+            char[] timelineMarkers = [.. Enumerable.Repeat(timelineFillerChar, totalTicks)];
+
+            for (int i = 0; i < timelineMarkers.Length; i++)
+            {
+                if ((i % timelineMarkerFrequency) == 0)
+                {
+                    int tickValue = globalStart + i;
+                    string label = tickValue.ToString();
+
+                    timelineMarkers[i] = timelinePostChar;
+
+                    for (int j = 0; j < label.Length && (i + j) < timelineTimestamps.Length; j++)
+                    {
+                        timelineTimestamps[i + j] = label[j];
+                    }
+                }
+            }
+
+
+            sb.Append($"Legend: {arrivalChar} Arrival | {readyChar} Ready | {runningChar} Running | {waitingChar} Waiting | {completionChar} Completion\n");
+
             for (int start = 0; start < totalTicks; start += segmentWidth)
             {
                 int end = Math.Min(start + segmentWidth, totalTicks);
 
-                sb.Append($"\n{tickInfo[start].TickCount} ----- {tickInfo[end-1].TickCount}\n");
+                sb.Append("         ");
+                for (int t = start; t < end; t++)
+                {
+                    sb.Append(timelineTimestamps[t]);
+                }
+                sb.Append('\n');
+
+                sb.Append("         ");
+                for (int t = start; t < end; t++)
+                {
+                    sb.Append(timelineMarkers[t]);
+                }
+                sb.Append('\n');
+
+                //sb.Append($"\n{tickInfo[start].TickCount} ----- {tickInfo[end-1].TickCount}\n");
 
                 foreach (var PID in PIDS)
                 {
@@ -232,58 +274,7 @@ namespace VM
             return sb.ToString();
         }
 
-
-        private string GanttChartBody(List<ExecutionSlice> records)
-        {
-            if (records == null || records.Count == 0)
-                return "No execution data.";
-
-            int globalStart = records.Min(r => r.Start);
-            int globalEnd = records.Max(r => r.End);
-            int totalWidth = globalEnd - globalStart + 1;
-
-            var sb = new StringBuilder();
-
-            // Header timeline
-            sb.Append($"{globalStart} ");
-            sb.Append(new string('-', totalWidth));
-            sb.AppendLine($" {globalEnd}");
-            sb.AppendLine();
-
-            // Group by PID
-            var grouped = records
-                .GroupBy(r => r.PID)
-                .OrderBy(g => g.Key);
-
-            foreach (var group in grouped)
-            {
-                int pid = group.Key;
-
-                // Base timeline buffer for this PID
-                char[] timeline = new char[totalWidth];
-                Array.Fill(timeline, ' ');
-
-                // Fill disjoint slices
-                foreach (var slice in group)
-                {
-                    int offset = slice.Start - globalStart;
-                    int duration = slice.End - slice.Start + 1;
-
-                    for (int i = 0; i < duration; i++)
-                    {
-                        int index = offset + i;
-                        if (index >= 0 && index < totalWidth)
-                            timeline[index] = '█';
-                    }
-                }
-
-                sb.Append($"PID {pid,-3} | ");
-                sb.AppendLine(new string(timeline));
-            }
-
-            return sb.ToString();
-        }
-
+        public Dictionary<int, SchedulingStats> GetSchedulingStats() => schedulingStats;
         public void SchedulingStats() => Console.WriteLine(SchedulingStatsBlock(schedulingStats));
         private string SchedulingStatsBlock(Dictionary<int, SchedulingStats> stats)
         {
@@ -299,8 +290,6 @@ namespace VM
             foreach (var PID in stats.Keys)
             {
                 var stat = stats[PID];
-                int turnaround = stat.Completion - stat.Arrival;
-                int response = stat.Start - stat.Arrival;
 
                 schedulingStats +=
                     $"PID {PID,-3} | " +
@@ -309,12 +298,12 @@ namespace VM
                     $"Completion: {stat.Completion,-3} | " +
                     $"Run: {stat.Run,-3} | " +
                     $"Wait: {stat.Wait,-3} | " +
-                    $"Response: {response,-3} | " +
-                    $"Turnaround: {turnaround,-3}\n";
+                    $"Response: {stat.Response,-3} | " +
+                    $"Turnaround: {stat.Turnaround,-3}\n";
             }
             return schedulingStats;
         }
-        public void MemoryDump(PCB PCB) => Console.WriteLine(MemoryDumpBlock(PCB));
+        public void MemoryDump(PCB PCB) => Log(new LogInfo(MemoryDumpBlock(PCB), VerboseLevel.Detailed, VerboseFlags.Memory));
         private string MemoryDumpBlock(PCB PCB)
         {
             var title = PCB == PCB.Null ? "Memory Dump PID: 0" : $"Memory Dump PID: {PCB.PID} ({PCB.path})";
@@ -408,16 +397,14 @@ namespace VM
             Log(new LogInfo(errorMessage, VerboseLevel.Info, VerboseFlags.Error));
         }
 
-        public void RecordTimeslice(PCB PCB, int cpuIndex)
-        {
-            int now = kernel.TickCount();
-            timeline.Add(new ExecutionSlice(PCB.PID, PCB.LastStartRunTime, now, cpuIndex));
-        }
-
         public void RecordTickInfo(TickInfo info)
         {
             if (info.arrivals.Count == 0 && info.completions.Count == 0 && info.ProcessStates.Count == 0)
                 return;
+
+            if (!TrackTickInfo)
+                return;
+            
             tickInfo.Add(info);
         }
         public void RecordSchedulingStats(PCB PCB)
@@ -433,7 +420,6 @@ namespace VM
 
         public void ClearGanttRecords()
         {
-            timeline.Clear();
             tickInfo.Clear();
         }
 
@@ -462,6 +448,19 @@ namespace VM
             sb.Append(FormatBlockMessageHeader("Register Dump", '-'));
             sb.Append(PCB.registers.ToString());
             return sb.ToString();
+        }
+
+        public void DebugDump()
+        {
+            var sb = new StringBuilder();
+
+            var queues = kernel.QueueDump();
+            sb.Append($"=== Queues ===\n");
+            foreach (var queue in queues)
+            {
+                sb.Append($"{queue}\n");
+            }
+            Console.WriteLine(sb.ToString());
         }
     }
 }

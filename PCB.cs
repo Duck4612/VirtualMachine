@@ -52,12 +52,12 @@
 
         // Running statistics
         public int TotalRunTime { get; set; } = 0;      //Cumulative time status has been ProgramStatus.Running
-        public int TotalWaitTime { get; set; } = 0;     //Cumulative time status has been ProgramStatus.Waiting
+        public int TotalWaitTime { get; set; } = 0;     //Cumulative time status has been ProgramStatus.Ready or ProgramStatus.Waiting
 
         // Internal tracking
         public int LastReadyTime { get; set; } = -1;    //Time when status was last set to ProgramStatus.Ready
         public int LastStartRunTime { get; set; } = -1; //Time when status was last set to ProgramStatus.Running
-
+        public int WakeupTime { get; set; } = -1;
 
         public override string ToString()
         {
