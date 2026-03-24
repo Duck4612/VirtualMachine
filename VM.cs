@@ -149,6 +149,9 @@ namespace VM
                     }
                     kernel.SetSchedulingAlgorithm(new MultiLevelFeedback(timeQuantum, quantumRatio));
                     break;
+                case "show":
+                    kernel.ScheduleDetails();
+                    break;
                 default:
                     Console.WriteLine("Unknown scheduling algorithm: {0}", command[1]);
                     Console.WriteLine(schedUsage);

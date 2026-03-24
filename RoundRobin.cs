@@ -12,6 +12,11 @@ namespace VM
             return $"{Name} (Time Quantum: {timeQuantum})";
         }
 
+        public string Details()
+        {
+            return $"Algorithm: {Name} | Quantum: {timeQuantum}";
+        }
+
         public SchedulingDecision Schedule(Func<int, PCB> getNextReady, SchedulingDecision lastDecision)
         {
             if (lastDecision.PCB.status == ProgramStatus.Running && lastDecision.TimeUntilPremption > 0)

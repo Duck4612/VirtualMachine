@@ -15,6 +15,10 @@
             kernel.Log(LogCatalog.SchedulingAlgorithmSet(algorithm));
         }
 
+        public void ScheduleDetails()
+        {
+            Console.WriteLine(Algorithm.Details());
+        }
 
         public PCB Select(int i)
         {

@@ -20,6 +20,10 @@ namespace VM
         }
 
         public string Name { get; } = "Multi-Level Queue";
+        public string Details()
+        {
+            return $"Algorithm: {Name} | Base Quantum: {baseQuantum} | Quantum Ratio: {quantumRatio} | Levels: {timeQuantums.Length}";
+        }
 
         public override string ToString()
         {

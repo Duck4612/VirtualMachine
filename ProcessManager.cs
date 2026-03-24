@@ -185,6 +185,8 @@
             var ProcessStates = new Dictionary<int,ProgramStatus>();
             var arrivals = new Dictionary<int, int>();
             var completions = new Dictionary<int, int>();
+            var queueLevels = new Dictionary<int, int>();
+
             foreach (var kvp in processTable)
             {
                 ProcessStates[kvp.Key] = kvp.Value.status;
@@ -192,13 +194,14 @@
                     arrivals[kvp.Key] = tickCount;
                 if (kvp.Value.CompletionTime == tickCount)
                     completions[kvp.Key] = tickCount;
+                queueLevels[kvp.Key] = kvp.Value.QueueLevel;
             }
 
             foreach (var PCB in runningThisTick)
                 if (PCB != PCB.Null)
                     ProcessStates[PCB.PID] = ProgramStatus.Running;
 
-            return new TickInfo(tickCount, arrivals, completions, ProcessStates);
+            return new TickInfo(tickCount, arrivals, completions, ProcessStates, queueLevels);
         }
 
         public void KillProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null) => ReapProcess(PCB, errorCode, errorMessage);

@@ -145,9 +145,40 @@ namespace VM
         public string GanttChartBlock()
         {
             var title = "GANTT CHART";
-            var body = GanttChartBody();
-            var message = FormatBlockMessage(title, body);
+            var queueBody = QueueLevelBody();
+            var ganttBody = GanttChartBody();
+            var message = FormatBlockMessage(title, ganttBody);
+            message += "\n" + queueBody;
             return message;
+        }
+        private string QueueLevelBody()
+        {
+            var sb = new StringBuilder();
+
+            var queueLevelDicts = tickInfo.Select(info => info.QueueLevels);
+
+            var PIDs = queueLevelDicts.SelectMany(dict => dict.Keys).Distinct();
+
+            var queueLevelsByPID = new Dictionary<int, int[]>();
+            foreach (var PID in PIDs)
+            {
+                queueLevelsByPID[PID] = [0, 0, 0];
+            }
+
+            foreach (var dict in queueLevelDicts)
+            {
+                foreach (var PID in dict.Keys)
+                {
+                    queueLevelsByPID[PID][dict[PID]] += 1;
+                }
+            }
+            
+            foreach (var PID in queueLevelsByPID)
+            {
+                sb.Append($"PID {PID.Key} Total Ticks: {PID.Value.Sum()} | Per queue level: 0|{PID.Value[0]}, 1|{PID.Value[1]}, 2|{PID.Value[2]}\n");
+            }
+            
+            return sb.ToString();
         }
 
         private string GanttChartBody()
@@ -158,7 +189,7 @@ namespace VM
             int globalStart = tickInfo.Min(r => r.TickCount);
             int globalEnd = tickInfo.Max(r => r.TickCount);
             int totalWidth = globalEnd - globalStart + 1;
-            int segmentWidth = 200;
+            int segmentWidth = 140;
             int baseTimelineMarkerFrequency = 10;
             int frequencyMultiplier = 1;
             while (baseTimelineMarkerFrequency * frequencyMultiplier < globalEnd.ToString().Length + 2)

@@ -87,10 +87,12 @@ namespace VM
 
         //IOManager API
         public void Sleep(PCB PCB) => ioManager.Wait(PCB, Sleeper);
+        public void WaitEvent(PCB PCB, IWaitable waitable) => ioManager.Wait(PCB, waitable);
 
         //Scheduler API
         public void SetSchedulingAlgorithm(ISchedulingAlgorithm algorithm) => scheduler.SetSchedulingAlgorithm(algorithm);
         public void ProcessFinishedTimeslice(PCB PCB) => scheduler.CheckQueueLevel(PCB);
+        public void ScheduleDetails() => scheduler.ScheduleDetails();
 
         //CPU API
         public void EnterKernelMode(PCB PCB, int i) => dispatcher.EnterKernelMode(PCB, i);
