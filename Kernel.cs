@@ -111,9 +111,6 @@ namespace VM
         //SystemClock API
         public int TickCount() => systemClock.TickCount;
 
-        //TrapManager API
-        public void HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt) => trapManager.HandleTrap(PCB, cpuIndex, interrupt);
-
 
         //ProcessManager API
         public PCB RegisterPCB(LoadInfo loadInfo) => processManager.RegisterPCB(loadInfo, TickCount());
@@ -121,7 +118,6 @@ namespace VM
         public PCB GetNextReady(int i) => processManager.GetNextReady(i);
         public void SetStatus(PCB PCB, ProgramStatus status) => processManager.SetStatus(PCB, status);
         public void Fork(PCB PCB, int cpuIndex) => cpu[cpuIndex].SetRegister((int)Reg.Z, processManager.Fork(PCB));
-        public void TrapResult(int i, PCB PCB, ExecutionResult result) => executionManager.HandleExecutionResult(i, PCB, result);
         public void Exit(PCB PCB, int exitCode) => processManager.Exit(PCB, exitCode);
         public void ProcessFault(PCB PCB, ErrorCode fault, string? errorMessage) => processManager.KillProcess(PCB, fault, errorMessage);
         public void WaitForChild(PCB parent) => processManager.Wait(parent);
@@ -156,5 +152,28 @@ namespace VM
         //LoaderManager API
         public void SubmitPrograms(List<(string path, int arrival)> programs) => loaderManager.SubmitPrograms(programs);
         public void LS() => loaderManager.LS();
+
+        public IKernelResult Request(IKernelRequest request)
+        {
+            return request switch
+            {
+                MemoryRequest r => HandleMemoryRequest(r),
+                ProcessRequest r => HandleProcessRequest(r),
+                IORequest r => HandleIORequest(r),
+                SchedulerRequest r => HandleSchedulerRequest(r),
+                TrapRequest r => HandleTrapRequest(r),
+                DiagnosticsRequest r => HandleDiagnosticsRequest(r),
+                LoaderRequest r => HandleLoaderRequest(r),
+                _ => throw new NotSupportedException()
+            };
+        }
+
+        private MemoryResult HandleMemoryRequest(MemoryRequest request) => memoryManager.HandleRequest(request);
+        private ProcessResult HandleProcessRequest(ProcessRequest request) => processManager.HandleRequest(request);
+        private IOResult HandleIORequest(IORequest request) => ioManager.HandleRequest(request);
+        private KernelResult HandleSchedulerRequest(SchedulerRequest request) => scheduler.HandleRequest(request);
+        private KernelResult HandleTrapRequest(TrapRequest request) => trapManager.HandleRequest(request);
+        private KernelResult HandleDiagnosticsRequest(DiagnosticsRequest request) => diagnosticsManager.HandleRequest(request);
+        private KernelResult HandleLoaderRequest(LoaderRequest request) => loaderManager.HandleRequest(request);
     }
 }

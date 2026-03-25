@@ -18,6 +18,12 @@
             UsedMemoryRanges = new();
 
         }
+
+        public MemoryResult HandleRequest(MemoryRequest request)
+        {
+
+        }
+
         public void WriteToMemory(int address, byte value) => memory.Write(address, value);
         public byte ReadFromMemory(int address) => memory.Read(address);
         public bool UnderBounds(int address) => address < lowerMemoryBounds;

@@ -34,6 +34,12 @@ namespace VM
         }
 
 
+        public KernelResult HandleRequest(DiagnosticsRequest request)
+        {
+
+        }
+
+
         //================= Verbose Functions =============================
         public void DisplayVerboseSettings()
         {

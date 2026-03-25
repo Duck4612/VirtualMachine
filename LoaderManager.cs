@@ -20,6 +20,11 @@
             }
         }
 
+        public KernelResult HandleRequest(LoaderRequest request)
+        {
+
+        }
+
         public void AdmitArrivals(int tickCount)
         {
             var arrivals = arrivalQueue

@@ -15,6 +15,11 @@
             kernel.Log(LogCatalog.SchedulingAlgorithmSet(algorithm));
         }
 
+        public KernelResult HandleRequest(SchedulerRequest request)
+        {
+
+        }
+
         public void ScheduleDetails()
         {
             Console.WriteLine(Algorithm.Details());

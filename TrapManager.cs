@@ -10,15 +10,19 @@
         }
         private static void Output(string message) => Console.WriteLine(message);
 
+        public KernelResult HandleRequest(TrapRequest request)
+        {
+            var result = HandleTrap(request.PCB, request.CpuIndex, request.Interrupt);
+            return result;
+        }
 
-
-        public void HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
+        public KernelResult HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
         {
             kernel.Log(LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt));
             switch (interrupt)
             {
                 case INTRPT.Halt:
-                    kernel.TrapResult(cpuIndex, PCB, new ExecutionResult.Halt("Halting process with PID " + PCB.PID));
+                    kernel.SetStatus(PCB, ProgramStatus.Terminated);
                     break;
                 case INTRPT.Fork:
                     kernel.Fork(PCB, cpuIndex);
@@ -66,6 +70,8 @@
                     Output($"Loading unknown interrupt: {interrupt}");
                     break;
             }
+
+            return new BasicResult(Success: true);
         }
 
         private void IOSimulation(PCB PCB, int cpuIndex)

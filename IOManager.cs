@@ -12,6 +12,11 @@
             waitables = [];
         }
 
+        public IOResult HandleRequest(IORequest request)
+        {
+
+        }
+
         public void ConnectWaitable(IWaitable waitable)
         {
             waitables.Add(waitable);

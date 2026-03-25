@@ -33,7 +33,10 @@
         private int PIDCounter = 1;
         private int AssignPID() => PIDCounter++;
 
-        //public 
+        public ProcessResult HandleRequest(ProcessRequest request)
+        {
+
+        }
 
         public ProcessQueue[] QueueDump()
         {

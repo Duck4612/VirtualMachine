@@ -25,15 +25,9 @@
             {
                 case ExecutionResult.Continue:
                     break;
-                case ExecutionResult.Block:
-                    kernel.SetStatus(PCB, ProgramStatus.Waiting);
-                    break;
-                case ExecutionResult.Halt:
-                    kernel.SetStatus(PCB, ProgramStatus.Terminated);
-                    break;
                 case ExecutionResult.Trap t:
                     kernel.EnterKernelMode(PCB, i); //switch to kernel mode
-                    kernel.HandleTrap(PCB, i, t.Interrupt);
+                    kernel.Request(new TrapRequest(t.Interrupt, PCB, i));
                     kernel.EnterUserMode(PCB, i); //switch back to user mode
                     break;
                 case ExecutionResult.Fault f:
