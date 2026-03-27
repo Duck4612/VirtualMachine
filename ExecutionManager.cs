@@ -19,20 +19,22 @@
             HandleExecutionResult(i, PCB, result);
         }
 
-        public void HandleExecutionResult(int i, PCB PCB, ExecutionResult result)
+        public void HandleExecutionResult(int cpuIndex, PCB PCB, ExecutionResult result)
         {
             switch (result)
             {
                 case ExecutionResult.Continue:
                     break;
                 case ExecutionResult.Trap t:
-                    kernel.EnterKernelMode(PCB, i); //switch to kernel mode
-                    kernel.Request(new TrapRequest(t.Interrupt, PCB, i));
-                    kernel.EnterUserMode(PCB, i); //switch back to user mode
+                    kernel.EnterKernelMode(PCB, cpuIndex); //switch to kernel mode
+                    kernel.Request(new TrapRequest(t.Interrupt, PCB, cpuIndex));
+                    kernel.EnterUserMode(PCB, cpuIndex); //switch back to user mode
                     break;
                 case ExecutionResult.Fault f:
-                    kernel.EnterKernelMode(PCB, i); //switch to kernel mode
-                    kernel.ProcessFault(PCB, f.Error, f.Message);
+                    kernel.EnterKernelMode(PCB, cpuIndex); //switch to kernel mode
+                    var errorInfo = new ErrorInfo(ErrorCode: f.Error, Timestamp: kernel.TickCount(), Message: f.Message, PID: PCB.PID);
+                    kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.Terminate, PCB: PCB, CpuIndex: cpuIndex));
                     break;
             }
         }

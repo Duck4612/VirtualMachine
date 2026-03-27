@@ -84,13 +84,22 @@ namespace VM
         }
 
         //======================== VerboseFlags.Process ========================
-        public static LogInfo PCBRegistered(PCB pcb)
+        public static LogInfo PCBRegistered(PCB PCB)
         {
-            var message = $"Registered PCB PID {pcb.PID} (Arrival={pcb.ArrivalTime})";
+            var message = $"Registered PCB PID {PCB.PID} (Arrival={PCB.ArrivalTime})";
             var level = VerboseLevel.Info;
             var flag = VerboseFlags.Process;
             return Log(message, level, flag);
         }
+
+        public static LogInfo Reaping(PCB PCB)
+        {
+            var message = $"Reaping {PCB.PID}";
+            var level = VerboseLevel.Debug;
+            var flag = VerboseFlags.Error;
+            return Log(message, level, flag);
+        }
+
         public static LogInfo StatusChange(PCB PCB, ProgramStatus oldStatus, ProgramStatus newStatus)
         {
             var message = $"Process {PCB.PID} status changing from {oldStatus} to {newStatus}";

@@ -1,4 +1,7 @@
 ﻿namespace VM
 {
-    public record IOResult(bool Success) : KernelResult(Success);
+    public record IOResult(
+        bool Success,
+        string? Error = null
+    ) : KernelResult(Success, Error);
 }

@@ -18,20 +18,21 @@
 
         public KernelResult HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
         {
-            kernel.Log(LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt));
+            var logInfo = LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt);
+            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
             switch (interrupt)
             {
                 case INTRPT.Halt:
-                    kernel.SetStatus(PCB, ProgramStatus.Terminated);
+                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Terminated));
                     break;
                 case INTRPT.Fork:
-                    kernel.Fork(PCB, cpuIndex);
+                    kernel.Request(new ProcessRequest(ProcessOperation.Fork, PCB, cpuIndex));
                     break;
                 case INTRPT.Wait:
-                    kernel.WaitForChild(PCB);
+                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.Wait, PCB: PCB, CpuIndex: cpuIndex));
                     break;
                 case INTRPT.Exit:
-                    kernel.Exit(PCB, PCB.registers.Z);
+                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.Exit, PCB: PCB, ExitCode: PCB.registers.Z));
                     break;
                 case INTRPT.INT10:
                     Console.ReadLine();
@@ -59,15 +60,15 @@
                     break;
                 case INTRPT.QueueLevelOutput:
                     Output($"PID {PCB.PID} current queue level: {PCB.QueueLevel}");
-                    kernel.SetStatus(PCB, ProgramStatus.Ready);
+                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Ready));
                     break;
                 case INTRPT.Sleep:
                     PCB.WakeupTime = PCB.registers.R0 + kernel.TickCount();
-                    kernel.Sleep(PCB);
+                    kernel.Request(new IORequest(Operation: IOOperation.Sleep, PCB: PCB));
                     break;
                 default:
-                    kernel.LogError(ErrorCode.InvalidTrap, PCB.PID);
-                    Output($"Loading unknown interrupt: {interrupt}");
+                    var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidTrap, Timestamp: kernel.TickCount(), Message: $"Loading unknown interrupt: {interrupt}", PID: PCB.PID);
+                    kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
                     break;
             }
 
@@ -91,7 +92,7 @@
             if (random > R4)
             {
                 //Output($"Process {PCB.PID} rolled {random} (expected ratio of {R4}:{R5}) | IO Instruction #{++PCB.registers.R2,-5} | CPU Instruction #{PCB.registers.R1,-5} | Instructions Remaining #{PCB.registers.R3,-5}");
-                kernel.SetStatus(PCB, ProgramStatus.Ready);
+                kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Ready));
             }
         }
 

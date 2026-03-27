@@ -2,6 +2,8 @@
 {
     public enum SchedulerOperation
     {
-
+        ScheduleDetails,
+        ProcessFinishedTimeslice,
+        SetSchedulingAlgorithm
     }
 }

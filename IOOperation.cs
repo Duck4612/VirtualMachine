@@ -2,6 +2,7 @@
 {
     public enum IOOperation
     {
-
+        Sleep,
+        Wait
     }
 }

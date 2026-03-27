@@ -11,6 +11,7 @@
         public MainMemory Memory { get; set; }
         public ISystemClock SystemClock { get; set; }
         public Kernel Kernel { get; set; }
+        public KernelFacade KernelFacade { get; set; }
         public IShell Shell { get; set; }
 
         public void Initialize()
@@ -39,7 +40,8 @@
             }
 
             Kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
-            Shell = new VM(Kernel);
+            KernelFacade = new KernelFacade(Kernel);
+            Shell = new VM(KernelFacade);
         }
     }
 }

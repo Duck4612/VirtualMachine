@@ -1,14 +1,17 @@
-﻿using System.Text;
+﻿using System.Security.Cryptography;
+using System.Text;
 namespace VM
 {
-    public class DiagnosticsManager
+    public class DiagnosticsManager(Kernel kernel)
     {
-        private readonly Kernel kernel;
-        private readonly Dictionary<int, List<ErrorInfo>> errors;
-        private readonly Dictionary<int, SchedulingStats> schedulingStats;
-        public bool TrackTickInfo { get; set; } = true;
+        private readonly Kernel kernel = kernel;
+        private readonly Dictionary<int, List<ErrorInfo>> errors = [];
+        private readonly Dictionary<int, SchedulingStats> schedulingStats = [];
 
         private readonly List<TickInfo> tickInfo = [];
+
+
+        public bool TrackTickInfo { get; set; } = true;
 
         private const char runningChar = '█';
         private const char waitingChar = '░';
@@ -20,23 +23,95 @@ namespace VM
         private const char timelinePostChar = '|';
         private const char timelineFillerChar = '-';
 
-        public VerboseLevel CurrentLevel { get; set; }
-        public VerboseFlags EnabledFlags { get; set; }
+        public VerboseLevel CurrentLevel { get; set; } = VerboseLevel.Info;
+        public VerboseFlags EnabledFlags { get; set; } = VerboseFlags.Process;
 
-
-        public DiagnosticsManager(Kernel kernel)
-        {
-            this.kernel = kernel;
-            errors = [];
-            schedulingStats = [];
-            CurrentLevel = VerboseLevel.Info;
-            EnabledFlags = VerboseFlags.Process;
-        }
-
+        private static BasicResult Ok() => new(true);
+        private static BasicResult Fail(string error) => new(false, error);
 
         public KernelResult HandleRequest(DiagnosticsRequest request)
         {
+            switch (request.Operation)
+            {
+                case DiagnosticsOperation.Log:
+                    if (request.LogInfo == null)
+                        return Fail("LogInfo is required");
+                    Log(request.LogInfo);
+                    return Ok();
 
+                case DiagnosticsOperation.LogError:
+                    if (request.ErrorInfo == null)
+                        return Fail("ErrorInfo is required");
+                    LogError(request.ErrorInfo);
+                    return Ok();
+
+                case DiagnosticsOperation.MemoryDump:
+                    if (request.PCB == null)
+                        return Fail("PCB is required for MemoryDump");
+                    MemoryDump(request.PCB);
+                    return Ok();
+
+                case DiagnosticsOperation.CoreDump:
+                    if (request.PCB == null)
+                        return Fail("PCB is required for CoreDump");
+                    CoreDump(request.PCB);
+                    return Ok();
+
+                case DiagnosticsOperation.ErrorDump:
+                    if (request.PCB != null)
+                        ErrorDump(request.PCB);
+                    else
+                        ErrorDump(PCB.Null);
+                    return Ok();
+
+                case DiagnosticsOperation.DebugDump:
+                    DebugDump();
+                    return Ok();
+
+                case DiagnosticsOperation.GetSchedulingStats:
+                    return new BasicResult(Success: true, Data: GetSchedulingStats());
+
+                case DiagnosticsOperation.RecordSchedulingStats:
+                    if (request.PCB == null)
+                        return Fail("PCB is required for RecordSchedulingStats");
+                    RecordSchedulingStats(request.PCB);
+                    return Ok();
+
+                case DiagnosticsOperation.PrintSchedulingStats:
+                    SchedulingStats();
+                    return Ok();
+
+                case DiagnosticsOperation.ClearSchedulingRecords:
+                    ClearSchedulingRecords();
+                    return Ok();
+
+                case DiagnosticsOperation.PrintGanttChart:
+                    GanttChart();
+                    return Ok();
+
+                case DiagnosticsOperation.ClearGanttRecords:
+                    ClearGanttRecords();
+                    return Ok();
+
+                case DiagnosticsOperation.SetVerboseLevel:
+                    SetVerboseLevel(request.Level);
+                    return Ok();
+
+                case DiagnosticsOperation.EnableVerboseFlag:
+                    EnableFlag(request.Flag);
+                    return Ok();
+
+                case DiagnosticsOperation.DisableVerboseFlag:
+                    DisableFlag(request.Flag);
+                    return Ok();
+
+                case DiagnosticsOperation.DisplayVerboseSettings:
+                    DisplayVerboseSettings();
+                    return Ok();
+
+                default:
+                    return Fail($"Unknown operation: {request.Operation}");
+            }
         }
 
 
@@ -118,7 +193,7 @@ namespace VM
         //===================================================================
 
         //================== Block Message Functions ========================
-        private string FormatBlockMessage(string title, string body, char bufferChar = '=')
+        private static string FormatBlockMessage(string title, string body, char bufferChar = '=')
         {
             var sb = new StringBuilder();
             sb.Append(FormatBlockMessageHeader(title, bufferChar));
@@ -128,7 +203,7 @@ namespace VM
             return sb.ToString();
         }
 
-        private string FormatBlockMessageHeader(string Title, char bufferChar = '=')
+        private static string FormatBlockMessageHeader(string Title, char bufferChar = '=')
         {
             int totalLengthMinimum = 50;
             int bufferLength = (totalLengthMinimum - Title.Length) / 2;
@@ -136,7 +211,7 @@ namespace VM
             return $"\n{sideString} {Title} {sideString}\n";
         }
 
-        private string FormatBlockMessageFooter(string Title, char bufferChar = '=')
+        private static string FormatBlockMessageFooter(string Title, char bufferChar = '=')
         {
             var header = FormatBlockMessageHeader(Title);
             var footer = new string(bufferChar, header.Length - 2);
@@ -368,7 +443,8 @@ namespace VM
                 sb.Append($"    [{addr,5}] ");
                 for (int offset = 0; offset < bytesPerLine && addr + offset <= upper; offset++)
                 {
-                    byte value = kernel.ReadFromMemory(addr + offset);
+                    MemoryResult result = (MemoryResult)kernel.Request(new MemoryRequest(Operation: MemoryOperation.Read, PCB: PCB.Null, Address: addr + offset));
+                    byte value = (byte)result.Value!;
                     sb.Append($"{value,3} ");
                 }
                 sb.AppendLine();
@@ -376,7 +452,6 @@ namespace VM
             return sb.ToString();
         }
 
-        public void ErrorDump() => ErrorDump(PCB.Null);
         public void ErrorDump(PCB PCB) => Log(new LogInfo(ErrorDumpBlock(PCB), VerboseLevel.Info, VerboseFlags.Error));
         private string ErrorDumpBlock(PCB PCB)
         {
@@ -417,12 +492,11 @@ namespace VM
 
 
         //====================== Record Keeping =======================================
-        public void LogError(ErrorCode errorCode, int PID = 0, string? message = null)
+        public void LogError(ErrorInfo errorInfo)
         {
-            if (!errors.ContainsKey(PID))
-                errors[PID] = new();
-            var errorInfo = new ErrorInfo(errorCode, kernel.TickCount(), message);
-            errors[PID].Add(errorInfo);
+            if (!errors.ContainsKey(errorInfo.PID))
+                errors[errorInfo.PID] = [];
+            errors[errorInfo.PID].Add(errorInfo);
 
             var errorMessage = $"[{errorInfo.Timestamp}]: {errorInfo.ErrorCode}";
             if (errorInfo.Message != null && (EnabledFlags & VerboseFlags.Error) != 0)
@@ -444,6 +518,7 @@ namespace VM
             
             tickInfo.Add(info);
         }
+
         public void RecordSchedulingStats(PCB PCB)
         {
             schedulingStats[PCB.PID] = new SchedulingStats(
@@ -455,28 +530,21 @@ namespace VM
             );
         }
 
-        public void ClearGanttRecords()
-        {
-            tickInfo.Clear();
-        }
-
-        public void ClearSchedulingRecords()
-        {
-            schedulingStats.Clear();
-        }
+        public void ClearGanttRecords() => tickInfo.Clear();
+        
+        public void ClearSchedulingRecords() => schedulingStats.Clear();
+        
 
         //==================================================================================
 
-        public void CoreDump(PCB PCB, VerboseLevel level = VerboseLevel.Detailed)
+        public void CoreDump(PCB PCB)
         {
             if (PCB == PCB.Null)
                 return;
-
             var message = MemoryDumpBlock(PCB);
             message += "\n";
             message += RegisterDumpBlock(PCB);
-
-            Log(new LogInfo(FormatBlockMessage($"CORE DUMP PID {PCB.PID}", message, '*'), level, VerboseFlags.Process));
+            Log(new LogInfo(FormatBlockMessage($"CORE DUMP PID {PCB.PID}", message, '*'), VerboseLevel.Detailed, VerboseFlags.Process));
         }
 
         private string RegisterDumpBlock(PCB PCB)
@@ -491,7 +559,7 @@ namespace VM
         {
             var sb = new StringBuilder();
 
-            var queues = kernel.QueueDump();
+            var queues = (ProcessQueue[])kernel.Request(new ProcessRequest(Operation: ProcessOperation.QueueDump, PCB: PCB.Null)).Data!;
             sb.Append($"=== Queues ===\n");
             foreach (var queue in queues)
             {

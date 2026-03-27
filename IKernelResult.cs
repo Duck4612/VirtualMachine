@@ -4,5 +4,6 @@
     {
         bool Success { get; }
         string? Error { get; }
+        object? Data { get; }
     }
 }

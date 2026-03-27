@@ -2,7 +2,7 @@
 {
     public record ProcessResult(
         bool Success,
-        int? ReturnValue = null,
-        string? Error = null
-    ) : KernelResult(Success, Error);
+        string? Error = null,
+        object? Data = null
+    ) : KernelResult(Success, Error, Data);
 }

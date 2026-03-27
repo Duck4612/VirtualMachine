@@ -3,6 +3,6 @@
     public record IORequest(
         IOOperation Operation,
         PCB PCB,
-        IWaitable Waitable
+        IWaitable? Waitable = null
     ) : KernelRequest;
 }

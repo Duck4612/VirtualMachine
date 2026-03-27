@@ -5,6 +5,11 @@
         Fork,
         Exit,
         Wait,
-        Kill
+        Terminate,
+        RegisterPCB,
+        GetNextJob,
+        GetNextReady,
+        SetStatus,
+        QueueDump
     }
 }

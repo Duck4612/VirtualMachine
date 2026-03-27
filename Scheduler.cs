@@ -1,22 +1,54 @@
 ﻿namespace VM
 {
-    public class Scheduler(Kernel kernel, int cpuLength, Func<int, PCB> getNextReady)
+    public class Scheduler(Kernel kernel, int cpuLength)
     {
         private readonly Kernel kernel = kernel;    
         private ISchedulingAlgorithm Algorithm = new RoundRobin(8);
-        private readonly Func<int, PCB> getNextReady = getNextReady;
         private readonly SchedulingDecision[] lastSelected = SchedulingDecision.Array(cpuLength);
         public event Action<PCB, int>? ProcessPreempted;
         private const int slicesPerEvaluation = 5;
 
+        private static BasicResult Ok() => new(true);
+
+        private static BasicResult Fail(string error) => new(false, error);
+        public KernelResult HandleRequest(SchedulerRequest request)
+        {
+            switch (request.Operation)
+            {
+                case SchedulerOperation.SetSchedulingAlgorithm:
+                    {
+                        if (request.Algorithm == null)
+                            return Fail("Algorithm is required");
+
+                        SetSchedulingAlgorithm(request.Algorithm);
+                        return Ok();
+                    }
+
+                case SchedulerOperation.ProcessFinishedTimeslice:
+                    {
+                        if (request.PCB == null)
+                            return Fail("PCB is required");
+
+                        CheckQueueLevel(request.PCB);
+                        return Ok();
+                    }
+
+                case SchedulerOperation.ScheduleDetails:
+                    {
+                        ScheduleDetails();
+                        return Ok();
+                    }
+
+                default:
+                    return Fail($"Unknown scheduler operation: {request.Operation}");
+            }
+        }
+
         public void SetSchedulingAlgorithm(ISchedulingAlgorithm algorithm)
         {
             Algorithm = algorithm;
-            kernel.Log(LogCatalog.SchedulingAlgorithmSet(algorithm));
-        }
-
-        public KernelResult HandleRequest(SchedulerRequest request)
-        {
+            var logInfo = LogCatalog.SchedulingAlgorithmSet(algorithm);
+            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
 
         }
 
@@ -28,13 +60,19 @@
         public PCB Select(int i)
         {
             var previousPCB = lastSelected[i].PCB;
-            lastSelected[i] = Algorithm.Schedule(getNextReady, lastSelected[i]);
+            lastSelected[i] = Algorithm.Schedule(GetNextReady, lastSelected[i]);
             var nextPCB = lastSelected[i].PCB;
             if (previousPCB != PCB.Null && previousPCB != nextPCB)
             {
-                kernel.Log(LogCatalog.SchedulingDecision(i, previousPCB, nextPCB, lastSelected[i].TimeUntilPremption));
+                var logInfo = LogCatalog.SchedulingDecision(i, previousPCB, nextPCB, lastSelected[i].TimeUntilPremption);
+                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
             }
             return lastSelected[i].PCB;
+        }
+
+        private PCB GetNextReady(int queueLevel)
+        {
+            return (PCB)kernel.Request(new ProcessRequest(Operation: ProcessOperation.GetNextReady, PCB: PCB.Null, QueueLevel: queueLevel)).Data!;
         }
 
         public void CheckPreemption(int i)
@@ -51,7 +89,8 @@
             if (PCB == PCB.Null)
                 return;
 
-            kernel.Log(LogCatalog.TimeQuantumExpired(PCB, i));
+            var logInfo = LogCatalog.TimeQuantumExpired(PCB, i);
+            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
             ProcessPreempted?.Invoke(PCB, i);
         }
 
@@ -87,7 +126,8 @@
                 default:
                     break;
             }
-            kernel.Log(LogCatalog.PCBQueueLevelAdjusted(PCB, successRate));
+            var logInfo = LogCatalog.PCBQueueLevelAdjusted(PCB, successRate);
+            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
             PCB.PreemptedTimeSlices = 0;
             PCB.TimeSlicesUsed = 0;            
         }

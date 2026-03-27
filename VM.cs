@@ -3,9 +3,9 @@ using System.Diagnostics;
 
 namespace VM
 {
-    public class VM(Kernel kernel) : IShell
+    public class VM(KernelFacade kernel) : IShell
     {
-        private readonly Kernel kernel = kernel;
+        private readonly KernelFacade kernel = kernel;
 
         public string shellPrompt => "VM> ";
         private const string osxUsage = "OSX Usage: osx <program1.asm> [loaderAddress 1] ... <programN.asm> [loaderAddress N]\nDefault loaderAddress is 0.\n Alternate Usage: osx update";
@@ -52,7 +52,7 @@ namespace VM
                     vm.Run();
                     return;
                 case "myvm":
-                    var myvm = new MYVM(kernel);
+                    var myvm = new VM(kernel);
                     myvm.Run();
                     return;
                 case "osx":

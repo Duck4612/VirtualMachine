@@ -2,10 +2,11 @@
 {
     public record MemoryRequest(
         MemoryOperation Operation,
-        int PID,
+        PCB PCB,
         int Address = 0,
         byte Value = 0,
-        (int, int)? Bounds = null
+        MemoryRegion? Region = null,
+        MemoryRegion? Destination = null
     ) : KernelRequest;
 
 }
