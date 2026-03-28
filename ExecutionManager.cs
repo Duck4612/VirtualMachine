@@ -1,15 +1,9 @@
 ﻿namespace VM
 {
-    public class ExecutionManager
+    public class ExecutionManager(Kernel kernel, CPU[] cpu)
     {
-        private readonly Kernel kernel;
-
-        private readonly CPU[] cpu;
-        public ExecutionManager(Kernel kernel, CPU[] cpu)
-        {
-            this.kernel = kernel;
-            this.cpu = cpu;
-        }
+        private readonly Kernel kernel = kernel;
+        private readonly CPU[] cpu = cpu;
 
         public void Execute(PCB PCB, int i)
         {
@@ -21,21 +15,18 @@
 
         public void HandleExecutionResult(int cpuIndex, PCB PCB, ExecutionResult result)
         {
-            switch (result)
+            if (result.Interrupt != null)
             {
-                case ExecutionResult.Continue:
-                    break;
-                case ExecutionResult.Trap t:
-                    kernel.EnterKernelMode(PCB, cpuIndex); //switch to kernel mode
-                    kernel.Request(new TrapRequest(t.Interrupt, PCB, cpuIndex));
-                    kernel.EnterUserMode(PCB, cpuIndex); //switch back to user mode
-                    break;
-                case ExecutionResult.Fault f:
-                    kernel.EnterKernelMode(PCB, cpuIndex); //switch to kernel mode
-                    var errorInfo = new ErrorInfo(ErrorCode: f.Error, Timestamp: kernel.TickCount(), Message: f.Message, PID: PCB.PID);
-                    kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
-                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.Terminate, PCB: PCB, CpuIndex: cpuIndex));
-                    break;
+                kernel.EnterKernelMode(PCB, cpuIndex);
+                kernel.Request(new TrapRequest((INTRPT)result.Interrupt, PCB, cpuIndex));
+                kernel.EnterUserMode(PCB, cpuIndex);
+            }
+            else if (result.Error != null)
+            {
+                kernel.EnterKernelMode(PCB, cpuIndex);
+                var errorInfo = new ErrorInfo(ErrorCode: (ErrorCode)result.Error, Timestamp: kernel.TickCount(), Message: result.Message, PID: PCB.PID);
+                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.Request(new ProcessRequest.Terminate(PCB: PCB));
             }
         }
     }

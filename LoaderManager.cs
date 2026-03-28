@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using static VM.LoaderRequest;
 
 namespace VM
 {
@@ -7,36 +8,24 @@ namespace VM
         private readonly Kernel kernel = kernel;
         private readonly List<ProgramArrival> arrivalQueue = [];
 
-        private static BasicResult Ok() => new(true);
-        private static BasicResult Fail(string error) => new(false, error);
-        public KernelResult HandleRequest(LoaderRequest request)
+        public IKernelResult HandleRequest(LoaderRequest request)
         {
-            switch (request.Operation)
+            switch (request)
             {
-                case LoaderOperation.SubmitPrograms:
-                    if (request.Programs == null)
-                        return Fail("Programs list is required");
-                    SubmitPrograms(request.Programs);
-                    return Ok();
-
-                case LoaderOperation.AdmitArrivals:
-                    AdmitArrivals(request.TickCount);
-                    return Ok();
-
-                case LoaderOperation.LoadJobQueue:
+                case SubmitPrograms r:
+                    SubmitPrograms(r.Programs);
+                    return KernelResult.Ok();
+                case AdmitArrivals r:
+                    AdmitArrivals(r.TickCount);
+                    return KernelResult.Ok();
+                case LoadJobQueue r:
                     LoadJobQueue();
-                    return Ok();
-
-                case LoaderOperation.ScheduleArrival:
-                    if (request.Program == null)
-                        return Fail("Program is required");
-
-                    var (path, arrival) = request.Program.Value;
-                    arrivalQueue.Add(new ProgramArrival(path, arrival));
-                    return Ok();
-
+                    return KernelResult.Ok();
+                case ScheduleArrival r:
+                    arrivalQueue.Add(new ProgramArrival(r.Path, r.Arrival));
+                    return KernelResult.Ok();
                 default:
-                    return Fail($"Unknown operation: {request.Operation}");
+                    return KernelResult.Fail("Unknown LoaderRequest");
             }
         }
 
@@ -47,8 +36,6 @@ namespace VM
                 arrivalQueue.Add(new ProgramArrival(path, arrival));
             }
         }
-
-
 
         public void AdmitArrivals(int tickCount)
         {
@@ -61,7 +48,7 @@ namespace VM
                 var path = arrival.Path;
                 var loadResult = Loader.ExtractHeader(path);
                 if (ValidLoad(loadResult))
-                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.RegisterPCB, PCB: PCB.Null, LoadInfo: loadResult.Info!));
+                    kernel.Request(new ProcessRequest.RegisterPCB(loadResult.Info!));
 
                 arrivalQueue.Remove(arrival);
             }
@@ -76,12 +63,12 @@ namespace VM
                 if (loadResult.Error != null)
                 {
                     var errorInfo = new ErrorInfo(ErrorCode: loadResult.Error!.Value, Timestamp: kernel.TickCount(), Message: loadResult.ErrorMessage, PID: 0);
-                    kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 }
                 else
                 {
                     var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidLoadInfo, Timestamp: kernel.TickCount(), Message: loadResult.ErrorMessage, PID: 0);
-                    kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 }
                 return false;
             }
@@ -89,7 +76,7 @@ namespace VM
             if (loadInfo == null)
             {
                 var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidLoadInfo, Timestamp: kernel.TickCount(), Message: "Load result missing information about load", PID: 0);
-                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 return false;
             }
 
@@ -108,12 +95,12 @@ namespace VM
 
         private PCB GetNextJob()
         {
-            return (PCB)kernel.Request(new ProcessRequest(Operation: ProcessOperation.GetNextJob, PCB: PCB.Null)).Data!;
+            return kernel.Request(new ProcessRequest.GetNextJob()).Data;
         }
 
         private void Write(int address, byte value)
         {
-            kernel.Request(new MemoryRequest(Operation: MemoryOperation.Write, PCB: PCB.Null, Address: address, Value: value));
+            kernel.Request(new MemoryRequest.Write(Address: address, Value: value));
         }
 
         private void LoadPCB(PCB PCB)
@@ -121,8 +108,8 @@ namespace VM
             if (PCB == PCB.Null)
                 return;
             Loader.LoadPCB(PCB, Write);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.MemoryDump, PCB: PCB));
-            kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Ready));
+            kernel.Request(new DiagnosticsRequest.MemoryDump(PCB: PCB));
+            kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
         }
 
 

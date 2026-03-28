@@ -4,5 +4,5 @@
         INTRPT Interrupt,
         PCB PCB,
         int CpuIndex
-    ) : KernelRequest;
+    ) : IKernelRequest;
 }

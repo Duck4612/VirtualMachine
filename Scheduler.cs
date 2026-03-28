@@ -8,39 +8,27 @@
         public event Action<PCB, int>? ProcessPreempted;
         private const int slicesPerEvaluation = 5;
 
-        private static BasicResult Ok() => new(true);
-
-        private static BasicResult Fail(string error) => new(false, error);
-        public KernelResult HandleRequest(SchedulerRequest request)
+        public IKernelResult HandleRequest(SchedulerRequest request)
         {
-            switch (request.Operation)
+            switch (request)
             {
-                case SchedulerOperation.SetSchedulingAlgorithm:
+                case SchedulerRequest.SetSchedulingAlgorithm r:
                     {
-                        if (request.Algorithm == null)
-                            return Fail("Algorithm is required");
-
-                        SetSchedulingAlgorithm(request.Algorithm);
-                        return Ok();
+                        SetSchedulingAlgorithm(r.Algorithm);
+                        return KernelResult.Ok();
                     }
-
-                case SchedulerOperation.ProcessFinishedTimeslice:
+                case SchedulerRequest.ProcessFinishedTimeslice r:
                     {
-                        if (request.PCB == null)
-                            return Fail("PCB is required");
-
-                        CheckQueueLevel(request.PCB);
-                        return Ok();
+                        CheckQueueLevel(r.PCB);
+                        return KernelResult.Ok();
                     }
-
-                case SchedulerOperation.ScheduleDetails:
+                case SchedulerRequest.ScheduleDetails r:
                     {
                         ScheduleDetails();
-                        return Ok();
+                        return KernelResult.Ok();
                     }
-
                 default:
-                    return Fail($"Unknown scheduler operation: {request.Operation}");
+                    return KernelResult.Fail($"Unknown scheduler request");
             }
         }
 
@@ -48,7 +36,7 @@
         {
             Algorithm = algorithm;
             var logInfo = LogCatalog.SchedulingAlgorithmSet(algorithm);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
 
         }
 
@@ -65,15 +53,13 @@
             if (previousPCB != PCB.Null && previousPCB != nextPCB)
             {
                 var logInfo = LogCatalog.SchedulingDecision(i, previousPCB, nextPCB, lastSelected[i].TimeUntilPremption);
-                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+                kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             }
             return lastSelected[i].PCB;
         }
 
-        private PCB GetNextReady(int queueLevel)
-        {
-            return (PCB)kernel.Request(new ProcessRequest(Operation: ProcessOperation.GetNextReady, PCB: PCB.Null, QueueLevel: queueLevel)).Data!;
-        }
+        private PCB GetNextReady(int queueLevel) => kernel.Request(new ProcessRequest.GetNextReady(QueueLevel: queueLevel)).Data;
+        
 
         public void CheckPreemption(int i)
         {
@@ -90,7 +76,7 @@
                 return;
 
             var logInfo = LogCatalog.TimeQuantumExpired(PCB, i);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             ProcessPreempted?.Invoke(PCB, i);
         }
 
@@ -127,7 +113,7 @@
                     break;
             }
             var logInfo = LogCatalog.PCBQueueLevelAdjusted(PCB, successRate);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             PCB.PreemptedTimeSlices = 0;
             PCB.TimeSlicesUsed = 0;            
         }

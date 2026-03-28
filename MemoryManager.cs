@@ -22,61 +22,50 @@ namespace VM
             AllocatedRegions = [];
         }
 
-        public MemoryResult HandleRequest(MemoryRequest request)
+
+        public IKernelResult HandleRequest(MemoryRequest request)
         {
-            switch (request.Operation)
+            switch (request)
             {
-                case MemoryOperation.Read:
+                case MemoryRequest.Read r:
                 {
-                    if (!ValidAddress(request.Address))
-                        return Fail("Invalid address");
+                    if (!ValidAddress(r.Address))
+                        return KernelResult.Fail("Invalid address");
 
-                    byte value = ReadFromMemory(request.Address);
-                    return new MemoryResult(true, Value: value);
+                    return KernelResult<byte>.Ok(ReadFromMemory(r.Address));
                 }
-                case MemoryOperation.Write:
+                case MemoryRequest.Write r:
                 {
-                    if (!ValidAddress(request.Address))
-                        return Fail("Invalid address");
+                    if (!ValidAddress(r.Address))
+                        return KernelResult.Fail("Invalid address");
 
-                    WriteToMemory(request.Address, request.Value);
-                    return new MemoryResult(true);
+                    WriteToMemory(r.Address, r.Value);
+                    return KernelResult.Ok();
                 }
-                case MemoryOperation.Alloc:
+                case MemoryRequest.Alloc r:
                 {
-                    if (request.Region == null)
-                        return Fail("Region required for allocation");
+                    bool success = AllocateMemory(r.Region);
 
-                    bool success = AllocateMemory(request.Region);
-
-                    return new MemoryResult(success, Bounds: success
-                        ? (request.Region.LowerBound, request.Region.UpperBound)
-                        : null);
+                    return success
+                        ? KernelResult<(int,int)>.Ok((r.Region.LowerBound, r.Region.UpperBound))
+                        : KernelResult.Fail("Allocation failed");
                 }
-                case MemoryOperation.Copy:
+                case MemoryRequest.Copy r:
                 {
-                    if (request.Region == null || request.Destination == null)
-                        return Fail("Source and destination regions required");
-
-                    bool success = CopyMemory(request.Region, request.Destination, request.PCB.PID);
-
-                    return new MemoryResult(success);
+                    bool success = CopyMemory(r.Source, r.Destination, r.PCB.PID);
+                    return success ? KernelResult.Ok() : KernelResult.Fail("Copy failed");
                 }
-                case MemoryOperation.Free:
+                case MemoryRequest.Free r:
                 {
-                    if (request.Region == null)
-                        return Fail("Region required for free");
-
-                    FreeMemory(request.Region);
-                    return new MemoryResult(true);
+                    FreeMemory(r.Region);
+                    return KernelResult.Ok();
                 }
                 default:
-                    return Fail($"Unknown operation: {request.Operation}");
+                    return KernelResult.Fail("Unknown MemoryRequest");
             }
         }
 
-        private static MemoryResult Fail(string error) =>
-            new(false, Error: error);
+        //private static MemoryResult Fail(string error) => new(false, Error: error);
 
         public void WriteToMemory(int address, byte value) => memory.Write(address, value);
         public byte ReadFromMemory(int address) => memory.Read(address);
@@ -100,7 +89,7 @@ namespace VM
         public void FreeMemory(MemoryRegion region)
         {
             var logInfo = LogCatalog.FreeMemory(region.LowerBound, region.UpperBound);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             AllocatedRegions.Remove(region);
         }
 
@@ -114,7 +103,7 @@ namespace VM
             {
                 var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Min: [{lowerMemoryBounds}])";
                 var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 return false;
             }
 
@@ -122,7 +111,7 @@ namespace VM
             {
                 var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Max: [{upperMemoryBounds}])";
                 var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 return false;
             }
 
@@ -130,7 +119,7 @@ namespace VM
             {
                 var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: [{lowerBound}-{upperBound}])";
                 var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 return false;
             }
 
@@ -138,7 +127,7 @@ namespace VM
             {
                 var message = $"Attempted Memory Allocation to protected bounds (Bounds: [{lowerBound}-{upperBound}] | Protected: [{childStartRange}-{childEndRange}])";
                 var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.ProtectedMemory, Timestamp: kernel.TickCount(), Message: message, PID: 0);
-                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 return false;
             }
 
@@ -148,7 +137,7 @@ namespace VM
             }
 
             var logInfo = LogCatalog.AllocateMemory(lowerBound, upperBound, PID);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             AllocatedRegions.Add(region);
             return true;
         }
@@ -161,7 +150,7 @@ namespace VM
                 {
                     var errorMessage = $"Attempted Memory Allocation of [{lowerBound}-{upperBound}] overlaps allocated region [{region.LowerBound}-{region.UpperBound}]";
                     var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.MemoryOverlap, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                    kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                     return true;
                 }
             }
@@ -184,7 +173,7 @@ namespace VM
             }
 
             var logInfo = LogCatalog.AllocateMemoryFork(start, end, parent.PID);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             var region = new MemoryRegion(start,end, -1); //FIX THISSSSSSSS************************************ to not have pid of -1 but the childs
             CopyMemory(GetParentRegion(parent), region);
             AllocatedRegions.Add(region);
@@ -223,12 +212,12 @@ namespace VM
             {
                 var errorMessage = $"Copy from [{copyFrom.LowerBound}-{copyFrom.UpperBound}] to [{copyTo.LowerBound}-{copyTo.UpperBound}] requires matching bounds ranges";
                 var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                 return false;
             }
 
             var logInfo = LogCatalog.CopyMemory(copyFrom.LowerBound, copyFrom.UpperBound, copyTo.LowerBound, copyTo.UpperBound);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
 
             for (int i = copyFrom.LowerBound; i <= copyFrom.UpperBound; i++)
             {

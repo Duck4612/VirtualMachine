@@ -38,7 +38,7 @@ namespace VM
             switch (command[0].ToLower())
             {
                 case "vm":
-                    var vm = new VM(kernel);
+                    var vm = new MYVM(kernel);
                     vm.Run();
                     return;
                 case "myvm":

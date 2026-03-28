@@ -26,91 +26,79 @@ namespace VM
         public VerboseLevel CurrentLevel { get; set; } = VerboseLevel.Info;
         public VerboseFlags EnabledFlags { get; set; } = VerboseFlags.Process;
 
-        private static BasicResult Ok() => new(true);
-        private static BasicResult Fail(string error) => new(false, error);
 
-        public KernelResult HandleRequest(DiagnosticsRequest request)
+        public IKernelResult HandleRequest(DiagnosticsRequest request)
         {
-            switch (request.Operation)
+            switch (request)
             {
-                case DiagnosticsOperation.Log:
-                    if (request.LogInfo == null)
-                        return Fail("LogInfo is required");
-                    Log(request.LogInfo);
-                    return Ok();
+                case DiagnosticsRequest.Log r:
+                    Log(r.LogInfo);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.LogError:
-                    if (request.ErrorInfo == null)
-                        return Fail("ErrorInfo is required");
-                    LogError(request.ErrorInfo);
-                    return Ok();
+                case DiagnosticsRequest.LogError r:
+                    LogError(r.ErrorInfo);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.MemoryDump:
-                    if (request.PCB == null)
-                        return Fail("PCB is required for MemoryDump");
-                    MemoryDump(request.PCB);
-                    return Ok();
+                case DiagnosticsRequest.MemoryDump r:
+                    MemoryDump(r.PCB);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.CoreDump:
-                    if (request.PCB == null)
-                        return Fail("PCB is required for CoreDump");
-                    CoreDump(request.PCB);
-                    return Ok();
+                case DiagnosticsRequest.CoreDump r:
+                    CoreDump(r.PCB);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.ErrorDump:
-                    if (request.PCB != null)
-                        ErrorDump(request.PCB);
+                case DiagnosticsRequest.ErrorDump r:
+                    if (r.PCB != null)
+                        ErrorDump(r.PCB);
                     else
                         ErrorDump(PCB.Null);
-                    return Ok();
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.DebugDump:
+                case DiagnosticsRequest.DebugDump r:
                     DebugDump();
-                    return Ok();
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.GetSchedulingStats:
-                    return new BasicResult(Success: true, Data: GetSchedulingStats());
+                case DiagnosticsRequest.GetSchedulingStats r:
+                    return KernelResult<Dictionary<int, SchedulingStats>>.Ok(GetSchedulingStats());
 
-                case DiagnosticsOperation.RecordSchedulingStats:
-                    if (request.PCB == null)
-                        return Fail("PCB is required for RecordSchedulingStats");
-                    RecordSchedulingStats(request.PCB);
-                    return Ok();
+                case DiagnosticsRequest.RecordSchedulingStats r:
+                    RecordSchedulingStats(r.PCB);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.PrintSchedulingStats:
+                case DiagnosticsRequest.PrintSchedulingStats:
                     SchedulingStats();
-                    return Ok();
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.ClearSchedulingRecords:
+                case DiagnosticsRequest.ClearSchedulingRecords:
                     ClearSchedulingRecords();
-                    return Ok();
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.PrintGanttChart:
+                case DiagnosticsRequest.PrintGanttChart:
                     GanttChart();
-                    return Ok();
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.ClearGanttRecords:
+                case DiagnosticsRequest.ClearGanttRecords:
                     ClearGanttRecords();
-                    return Ok();
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.SetVerboseLevel:
-                    SetVerboseLevel(request.Level);
-                    return Ok();
+                case DiagnosticsRequest.SetVerboseLevel r:
+                    SetVerboseLevel(r.Level);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.EnableVerboseFlag:
-                    EnableFlag(request.Flag);
-                    return Ok();
+                case DiagnosticsRequest.EnableVerboseFlag r:
+                    EnableFlag(r.Flag);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.DisableVerboseFlag:
-                    DisableFlag(request.Flag);
-                    return Ok();
+                case DiagnosticsRequest.DisableVerboseFlag r:
+                    DisableFlag(r.Flag);
+                    return KernelResult.Ok();
 
-                case DiagnosticsOperation.DisplayVerboseSettings:
+                case DiagnosticsRequest.DisplayVerboseSettings r:
                     DisplayVerboseSettings();
-                    return Ok();
+                    return KernelResult.Ok();
 
                 default:
-                    return Fail($"Unknown operation: {request.Operation}");
+                    return KernelResult.Fail($"Unknown DiagnosticsRequest");
             }
         }
 
@@ -443,8 +431,8 @@ namespace VM
                 sb.Append($"    [{addr,5}] ");
                 for (int offset = 0; offset < bytesPerLine && addr + offset <= upper; offset++)
                 {
-                    MemoryResult result = (MemoryResult)kernel.Request(new MemoryRequest(Operation: MemoryOperation.Read, PCB: PCB.Null, Address: addr + offset));
-                    byte value = (byte)result.Value!;
+                    var result = kernel.Request(new MemoryRequest.Read(Address: addr + offset));
+                    byte value = result.Data;
                     sb.Append($"{value,3} ");
                 }
                 sb.AppendLine();
@@ -559,7 +547,7 @@ namespace VM
         {
             var sb = new StringBuilder();
 
-            var queues = (ProcessQueue[])kernel.Request(new ProcessRequest(Operation: ProcessOperation.QueueDump, PCB: PCB.Null)).Data!;
+            var queues = kernel.Request(new ProcessRequest.QueueDump()).Data;
             sb.Append($"=== Queues ===\n");
             foreach (var queue in queues)
             {

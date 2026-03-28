@@ -1,9 +1,11 @@
 ﻿namespace VM
 {
-    public record SchedulerRequest(
-        SchedulerOperation Operation,
-        PCB? PCB = null,
-        ISchedulingAlgorithm? Algorithm = null,
-        int CpuIndex = -1
-    ) : KernelRequest;
+    public abstract record SchedulerRequest : IKernelRequest
+    {
+        public record SetSchedulingAlgorithm(ISchedulingAlgorithm Algorithm) : SchedulerRequest, IKernelRequest;
+
+        public record ProcessFinishedTimeslice(PCB PCB) : SchedulerRequest, IKernelRequest;
+
+        public record ScheduleDetails() : SchedulerRequest, IKernelRequest;
+    }
 }

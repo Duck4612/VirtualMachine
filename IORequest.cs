@@ -1,8 +1,9 @@
 ﻿namespace VM
 {
-    public record IORequest(
-        IOOperation Operation,
-        PCB PCB,
-        IWaitable? Waitable = null
-    ) : KernelRequest;
+    public abstract record IORequest : IKernelRequest
+    {
+        public record Wait(PCB PCB, IWaitable Waitable) : IORequest, IKernelRequest;
+
+        public record Sleep(PCB PCB) : IORequest, IKernelRequest;
+    }
 }

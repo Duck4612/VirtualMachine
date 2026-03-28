@@ -25,11 +25,6 @@ namespace VM
             return $"Algorithm: {Name} | Base Quantum: {baseQuantum} | Quantum Ratio: {quantumRatio} | Levels: {timeQuantums.Length}";
         }
 
-        public override string ToString()
-        {
-            return $"{Name} (Base Quantum: {baseQuantum}, Quantum Ratio: {quantumRatio}, Levels: {numberOfLevels})";
-        }
-
         public SchedulingDecision Schedule(Func<int, PCB> getNextJob, SchedulingDecision lastDecision)
         {
             if (lastDecision.TimeUntilPremption == -1 && lastDecision.PCB.status == ProgramStatus.Running)

@@ -1,38 +1,35 @@
 ﻿namespace VM
 {
-    public class TrapManager
+    public class TrapManager(Kernel kernel)
     {
-        private readonly Kernel kernel;
+        private readonly Kernel kernel = kernel;
         private static readonly Random rng = new();
-        public TrapManager(Kernel kernel)
-        {
-            this.kernel = kernel;
-        }
+
         private static void Output(string message) => Console.WriteLine(message);
 
-        public KernelResult HandleRequest(TrapRequest request)
+        public IKernelResult HandleRequest(TrapRequest request)
         {
             var result = HandleTrap(request.PCB, request.CpuIndex, request.Interrupt);
             return result;
         }
 
-        public KernelResult HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
+        public IKernelResult HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
         {
             var logInfo = LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             switch (interrupt)
             {
                 case INTRPT.Halt:
-                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Terminated));
+                    kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Terminated));
                     break;
                 case INTRPT.Fork:
-                    kernel.Request(new ProcessRequest(ProcessOperation.Fork, PCB, cpuIndex));
+                    kernel.Request(new ProcessRequest.Fork(PCB, cpuIndex));
                     break;
                 case INTRPT.Wait:
-                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.Wait, PCB: PCB, CpuIndex: cpuIndex));
+                    kernel.Request(new ProcessRequest.Wait(PCB: PCB, CpuIndex: cpuIndex));
                     break;
                 case INTRPT.Exit:
-                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.Exit, PCB: PCB, ExitCode: PCB.registers.Z));
+                    kernel.Request(new ProcessRequest.Exit(PCB: PCB, ExitCode: PCB.registers.Z));
                     break;
                 case INTRPT.INT10:
                     Console.ReadLine();
@@ -60,19 +57,19 @@
                     break;
                 case INTRPT.QueueLevelOutput:
                     Output($"PID {PCB.PID} current queue level: {PCB.QueueLevel}");
-                    kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Ready));
+                    kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
                     break;
                 case INTRPT.Sleep:
                     PCB.WakeupTime = PCB.registers.R0 + kernel.TickCount();
-                    kernel.Request(new IORequest(Operation: IOOperation.Sleep, PCB: PCB));
+                    kernel.Request(new IORequest.Sleep(PCB: PCB));
                     break;
                 default:
                     var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidTrap, Timestamp: kernel.TickCount(), Message: $"Loading unknown interrupt: {interrupt}", PID: PCB.PID);
-                    kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.LogError, ErrorInfo: errorInfo));
+                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
                     break;
             }
 
-            return new BasicResult(Success: true);
+            return KernelResult.Ok();
         }
 
         private void IOSimulation(PCB PCB, int cpuIndex)
@@ -92,7 +89,7 @@
             if (random > R4)
             {
                 //Output($"Process {PCB.PID} rolled {random} (expected ratio of {R4}:{R5}) | IO Instruction #{++PCB.registers.R2,-5} | CPU Instruction #{PCB.registers.R1,-5} | Instructions Remaining #{PCB.registers.R3,-5}");
-                kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Ready));
+                kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
             }
         }
 

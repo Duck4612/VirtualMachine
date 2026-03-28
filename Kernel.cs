@@ -1,12 +1,4 @@
-﻿//for baseTimeQuantum in [10, 20, 30]:
-//for ratio in [1:2, 1:3, 1:4]:
-// for programSize in [SM, MED, LG]:
-//for bound in [CPU, IO]:
-//run simulation of multilevel queue
-//(small is 1200) 1
-//(medium is ---) 10
-//(large is ---)  100
-namespace VM
+﻿namespace VM
 {
     public class Kernel
     {
@@ -33,7 +25,7 @@ namespace VM
             this.Reboot = Reboot;
             
             scheduler = new(this, cpu.Length);
-            dispatcher = new(cpu, (PCB PCB) => Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Ready)));
+            dispatcher = new(cpu, (PCB PCB) => Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready)));
             processManager = new(this);
             loaderManager = new(this);
             memoryManager = new(this, memory);
@@ -76,59 +68,55 @@ namespace VM
             processManager.ReapProcesses();
         }
 
-        public void ReportIfIdle(int processCount)
-        {
-            if (processCount > 0)
-                return;
-            ReportIdle?.Invoke();
-        }
-
-
-        //CPU API
+        public void ReportIfIdle() => ReportIdle?.Invoke();
         public void EnterKernelMode(PCB PCB, int i) => dispatcher.EnterKernelMode(PCB, i);
         public void EnterUserMode(PCB PCB, int i) => dispatcher.EnterUserMode(PCB, i);
-
-       
-        //SystemClock API
         public int TickCount() => systemClock.TickCount;
-
-
-        //from quant experiment
         public void DisableGantt() => diagnosticsManager.TrackTickInfo = false;
 
-        public void SetRegister(int cpuIndex, int reg, int value)
-        {
-            cpu[cpuIndex].SetRegister(reg, value);
-        }
+        public void SetRegister(int cpuIndex, int reg, int value) => cpu[cpuIndex].SetRegister(reg, value);
+        
         public static void LS()
         {
+            foreach (var file in Directory.GetFiles(".", "*.asm"))
+            {
+                Console.WriteLine(Path.GetFileName(file));
+            }
+
             foreach (var file in Directory.GetFiles(".", "*.osx"))
             {
                 Console.WriteLine(Path.GetFileName(file));
             }
         }
 
-        public IKernelResult Request(IKernelRequest request)
+        public KernelResult<T> Request<T>(IKernelRequest<T> request)
         {
             return request switch
             {
-                MemoryRequest r => HandleMemoryRequest(r),
-                ProcessRequest r => HandleProcessRequest(r),
-                IORequest r => HandleIORequest(r),
-                SchedulerRequest r => HandleSchedulerRequest(r),
-                TrapRequest r => HandleTrapRequest(r),
-                DiagnosticsRequest r => HandleDiagnosticsRequest(r),
-                LoaderRequest r => HandleLoaderRequest(r),
+                MemoryRequest r => (KernelResult<T>)(object)memoryManager.HandleRequest(r),
+                ProcessRequest r => (KernelResult<T>)(object)processManager.HandleRequest(r),
+                IORequest r => (KernelResult<T>)(object)ioManager.HandleRequest(r),
+                SchedulerRequest r => (KernelResult<T>)(object)scheduler.HandleRequest(r),
+                TrapRequest r => (KernelResult<T>)(object)trapManager.HandleRequest(r),
+                DiagnosticsRequest r => (KernelResult<T>)(object)diagnosticsManager.HandleRequest(r),
+                LoaderRequest r => (KernelResult<T>)(object)loaderManager.HandleRequest(r),
                 _ => throw new NotSupportedException()
             };
         }
 
-        private MemoryResult HandleMemoryRequest(MemoryRequest request) => memoryManager.HandleRequest(request);
-        private ProcessResult HandleProcessRequest(ProcessRequest request) => processManager.HandleRequest(request);
-        private IOResult HandleIORequest(IORequest request) => ioManager.HandleRequest(request);
-        private KernelResult HandleSchedulerRequest(SchedulerRequest request) => scheduler.HandleRequest(request);
-        private KernelResult HandleTrapRequest(TrapRequest request) => trapManager.HandleRequest(request);
-        private KernelResult HandleDiagnosticsRequest(DiagnosticsRequest request) => diagnosticsManager.HandleRequest(request);
-        private KernelResult HandleLoaderRequest(LoaderRequest request) => loaderManager.HandleRequest(request);
+        public KernelResult Request(IKernelRequest request)
+        {
+            return request switch
+            {
+                MemoryRequest r => (KernelResult)memoryManager.HandleRequest(r),
+                ProcessRequest r => (KernelResult)processManager.HandleRequest(r),
+                IORequest r => (KernelResult)ioManager.HandleRequest(r),
+                SchedulerRequest r => (KernelResult)scheduler.HandleRequest(r),
+                TrapRequest r => (KernelResult)trapManager.HandleRequest(r),
+                DiagnosticsRequest r => (KernelResult)diagnosticsManager.HandleRequest(r),
+                LoaderRequest r => (KernelResult)loaderManager.HandleRequest(r),
+                _ => throw new NotSupportedException()
+            };
+        }
     }
 }

@@ -14,30 +14,23 @@
             Sleeper = new();
             ConnectWaitable(Sleeper);
         }
-        private static IOResult Ok() => new(true);
-        private static IOResult Fail(string error) => new(false, error);
-        public IOResult HandleRequest(IORequest request)
+
+        public IKernelResult HandleRequest(IORequest request)
         {
-            switch (request.Operation)
+            switch (request)
             {
-                case IOOperation.Wait:
+                case IORequest.Wait r:
                 {
-                    if (request.PCB == PCB.Null || request.Waitable == null)
-                        return Fail("Invalid Wait request");
-
-                    Wait(request.PCB, request.Waitable);
-                    return Ok();
+                    Wait(r.PCB, r.Waitable);
+                    return KernelResult.Ok();
                 }
-                case IOOperation.Sleep:
+                case IORequest.Sleep r:
                 {
-                    if (request.PCB == PCB.Null)
-                        return Fail("Invalid Sleep request");
-
-                    Wait(request.PCB, Sleeper);
-                    return Ok();
+                    Wait(r.PCB, Sleeper);
+                    return KernelResult.Ok();
                 }
                 default:
-                    return Fail($"Unknown IO operation: {request.Operation}");
+                    return KernelResult.Fail("Unknown IORequest");
             }
         }
 
@@ -51,7 +44,7 @@
         public void Wait(PCB PCB, IWaitable waitingOn)
         {
             waitingOn.Add(PCB);
-            kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Waiting));
+            kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Waiting));
         }
 
         public void PollWaiting(IWaitable waitable, int tickCount)
@@ -59,10 +52,10 @@
             var pollResult = waitable.Poll(tickCount);
             
             var logInfo = LogCatalog.ProcessesWakingUp(pollResult, tickCount, waitable);
-            kernel.Request(new DiagnosticsRequest(Operation: DiagnosticsOperation.Log, LogInfo: logInfo));
+            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             foreach (var PCB in pollResult)
             {
-                kernel.Request(new ProcessRequest(Operation: ProcessOperation.SetStatus, PCB: PCB, Status: ProgramStatus.Ready));
+                kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
             }
         }
 

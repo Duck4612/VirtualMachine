@@ -4,7 +4,17 @@
     {
         public VirtualMachine()
         {
-            SetupKernel();
+            Memory = new MainMemory();
+            Cpu = new CPU[1];
+            SystemClock = new SystemClock();
+            for (int i = 0; i < Cpu.Length; i++)
+            {
+                Cpu[i] = new CPU(Memory);
+            }
+
+            Kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
+            KernelFacade = new KernelFacade(Kernel);
+            Shell = new VM(KernelFacade);
         }
 
         public CPU[] Cpu { get; set; }
