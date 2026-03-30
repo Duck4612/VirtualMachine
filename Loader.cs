@@ -6,9 +6,9 @@ namespace VM
         private const int HeaderSize = 12; //bSize (4 bytes) + PC (4 bytes) + loaderAddress (4 bytes)
         public static LoadResult ExtractHeader(string filePath)
         {
+            filePath = VMPaths.ResolveProgramPath(filePath);
             if (!File.Exists(filePath))
                 return LoadResult.Fail(ErrorCode.FileNotFound, $"File {filePath} not found");
-
             try
             {
                 using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read);
@@ -33,12 +33,14 @@ namespace VM
 
         public static void LoadPCB(PCB PCB, Action<int, byte> writeMemory)
         {
-            LoadProgram(PCB.path, PCB.registers.BR, PCB.registers.SL, writeMemory);
-            PCB.path = Path.GetFileName(PCB.path);
+            var resolvedPath = VMPaths.ResolveProgramPath(PCB.path);
+            LoadProgram(resolvedPath, PCB.registers.BR, PCB.registers.SL, writeMemory);
+            PCB.path = Path.GetFileName(resolvedPath);
         }
 
         public static void LoadProgram(string path, int baseAddress, int size, Action<int, byte> writeMemory)
         {
+            path = VMPaths.ResolveProgramPath(path);
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read);
             using var reader = new BinaryReader(fs, Encoding.ASCII);
 

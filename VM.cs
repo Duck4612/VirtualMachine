@@ -391,18 +391,26 @@ namespace VM
                     Console.WriteLine(proc.StandardError.ReadToEnd());
             }
         }
-
-        private void Assembler(string[] command) //replace this with an Assembly manager in kernel or something similar
+        private void Assembler(string[] command)
         {
             var args = "";
+
             foreach (var arg in command.Where(c => c != "asmb"))
             {
-                args += arg + " ";
+                if (arg.EndsWith(".asm"))
+                {
+                    var resolved = VMPaths.ResolveProgramPath(arg);
+                    args += $"\"{resolved}\" ";
+                }
+                else
+                {
+                    args += arg + " ";
+                }
             }
-            
+
             var psi = new ProcessStartInfo
-            { 
-                FileName = "Assembler.exe",
+            {
+                FileName = VMPaths.ResolveProgramPath("Assembler.exe"),
                 Arguments = args,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -411,10 +419,13 @@ namespace VM
 
             using var proc = Process.Start(psi);
             proc!.WaitForExit();
+
             Console.WriteLine(proc.StandardOutput.ReadToEnd());
+
             if (proc.ExitCode != 0)
                 Console.WriteLine(proc.StandardError.ReadToEnd());
         }
+ 
 
         private void Errordump(string[] command)
         {

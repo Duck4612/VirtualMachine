@@ -3,10 +3,16 @@ using static VM.LoaderRequest;
 
 namespace VM
 {
-    public class LoaderManager(Kernel kernel)
+    public class LoaderManager
     {
-        private readonly Kernel kernel = kernel;
+        private readonly Kernel kernel;
         private readonly List<ProgramArrival> arrivalQueue = [];
+
+        public LoaderManager(Kernel kernel)
+        {
+            this.kernel = kernel;
+            Directory.CreateDirectory(VMPaths.ProgramDirectory);
+        }
 
         public IKernelResult HandleRequest(LoaderRequest request)
         {
