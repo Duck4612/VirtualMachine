@@ -50,9 +50,11 @@
         public void PollWaiting(IWaitable waitable, int tickCount)
         {
             var pollResult = waitable.Poll(tickCount);
-            
-            var logInfo = LogCatalog.ProcessesWakingUp(pollResult, tickCount, waitable);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            if (pollResult.Count > 0)
+            {
+                var logInfo = LogCatalog.ProcessesWakingUp(pollResult, tickCount, waitable);
+                kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            }
             foreach (var PCB in pollResult)
             {
                 kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));

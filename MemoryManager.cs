@@ -10,7 +10,7 @@ namespace VM
         private readonly MainMemory memory;
         private readonly int lowerMemoryBounds;
         private readonly int upperMemoryBounds;
-        private readonly List<MemoryRegion> AllocatedRegions;
+        private readonly Dictionary<int, MemoryRegion> ProcessMemoryMap;
         private readonly int childStartRange = 5000;
         private readonly int childEndRange = 7999;
         public MemoryManager(Kernel kernel, MainMemory memory)
@@ -19,7 +19,7 @@ namespace VM
             this.memory = memory;
             lowerMemoryBounds = 0;
             upperMemoryBounds = memory.MemorySize - 1;
-            AllocatedRegions = [];
+            ProcessMemoryMap = [];
         }
 
 
@@ -47,8 +47,8 @@ namespace VM
                     bool success = AllocateMemory(r.Region);
 
                     return success
-                        ? KernelResult<(int,int)>.Ok((r.Region.LowerBound, r.Region.UpperBound))
-                        : KernelResult.Fail("Allocation failed");
+                        ? KernelResult<(int,int)>.Ok(data: (r.Region.LowerBound, r.Region.UpperBound))
+                        : KernelResult<(int,int)>.Fail(data: (-1,-1), error: "Allocation failed");
                 }
                 case MemoryRequest.Copy r:
                 {
@@ -60,12 +60,28 @@ namespace VM
                     FreeMemory(r.Region);
                     return KernelResult.Ok();
                 }
+                case MemoryRequest.AllocForProcess r:
+                {
+                    var region = ProcessMemoryMap[r.Parent.PID];
+                    bool success = AllocateMemory(region);
+                     return success
+                        ? KernelResult<(int, int)>.Ok(data: (region.LowerBound, region.UpperBound))
+                        : KernelResult.Fail(error: "Allocation failed");
+                }
+                case MemoryRequest.FreeProcessMemory r:
+                {
+                    ProcessMemoryMap.TryGetValue(r.PCB.PID, out var region);
+
+                    if (region == null)
+                        return KernelResult.Fail("No memory region found");
+
+                    FreeMemory(region);
+                    return KernelResult.Ok();
+                }
                 default:
                     return KernelResult.Fail("Unknown MemoryRequest");
             }
         }
-
-        //private static MemoryResult Fail(string error) => new(false, Error: error);
 
         public void WriteToMemory(int address, byte value) => memory.Write(address, value);
         public byte ReadFromMemory(int address) => memory.Read(address);
@@ -90,7 +106,7 @@ namespace VM
         {
             var logInfo = LogCatalog.FreeMemory(region.LowerBound, region.UpperBound);
             kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
-            AllocatedRegions.Remove(region);
+            ProcessMemoryMap.Remove(region.OwnerPid);
         }
 
         public bool AllocateMemory(MemoryRegion region)
@@ -138,13 +154,13 @@ namespace VM
 
             var logInfo = LogCatalog.AllocateMemory(lowerBound, upperBound, PID);
             kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
-            AllocatedRegions.Add(region);
+            ProcessMemoryMap[region.OwnerPid] = region;
             return true;
         }
 
         public bool MemoryOverlap(int lowerBound, int upperBound, int PID = 0)
         {
-            foreach (var region in AllocatedRegions)
+            foreach (var region in ProcessMemoryMap.Values)
             {
                 if (Overlaping(lowerBound, upperBound, region.LowerBound, region.UpperBound))
                 {
@@ -176,7 +192,7 @@ namespace VM
             kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
             var region = new MemoryRegion(start,end, -1); //FIX THISSSSSSSS************************************ to not have pid of -1 but the childs
             CopyMemory(GetParentRegion(parent), region);
-            AllocatedRegions.Add(region);
+            ProcessMemoryMap[region.OwnerPid] = region;
             bounds = (start, end);
 
             return true;
@@ -184,7 +200,7 @@ namespace VM
 
         public MemoryRegion GetParentRegion(PCB parent)
         {
-            foreach (var region in AllocatedRegions)
+            foreach (var region in ProcessMemoryMap.Values)
             {
                 if (region.OwnerPid == parent.PID)
                     return region;

@@ -25,7 +25,7 @@
             this.Reboot = Reboot;
             
             scheduler = new(this, cpu.Length);
-            dispatcher = new(cpu, (PCB PCB) => Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready)));
+            dispatcher = new(this, cpu);
             processManager = new(this);
             loaderManager = new(this);
             memoryManager = new(this, memory);
@@ -74,7 +74,7 @@
         public int TickCount() => systemClock.TickCount;
         public void DisableGantt() => diagnosticsManager.TrackTickInfo = false;
 
-        public void SetRegister(int cpuIndex, int reg, int value) => cpu[cpuIndex].SetRegister(reg, value);
+        public void SetRegister(int cpuIndex, int reg, int value) => dispatcher.SetRegister(cpuIndex, reg, value);
         
         public static void LS()
         {

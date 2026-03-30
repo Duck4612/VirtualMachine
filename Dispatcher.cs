@@ -1,10 +1,10 @@
 ﻿namespace VM
 {
-    public class Dispatcher(CPU[] CPU, Action<PCB> SetRunning)
+    public class Dispatcher(Kernel kernel, CPU[] CPU)
     {
         private readonly PCB[] loadedPCB = PCB.Array(CPU.Length);
         private readonly CPU[] cpu = CPU;
-        private readonly Action<PCB> SetRunning = SetRunning;
+        private readonly Kernel kernel = kernel;
 
         public void EnterKernelMode(PCB PCB, int i)
         {
@@ -14,6 +14,11 @@
                 PCB.registers = cpu[i].SaveContext();
                 loadedPCB[i] = PCB.Null;
             }
+        }
+
+        public void SetRegister(int cpuIndex, int reg, int value)
+        {
+            cpu[cpuIndex].SetRegister(reg, value);
         }
 
         public void EnterUserMode(PCB PCB, int i)
@@ -36,7 +41,7 @@
             if (nextPCB != PCB.Null)
             {
                 if (nextPCB.status != ProgramStatus.Running)
-                    SetRunning(nextPCB);
+                    kernel.Request(new ProcessRequest.SetStatus(PCB: nextPCB, Status: ProgramStatus.Running));
                 cpu[cpuIndex].LoadContext(nextPCB.registers);
             }
 

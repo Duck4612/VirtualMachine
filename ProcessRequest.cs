@@ -7,7 +7,7 @@
 
         public record Wait(PCB PCB, int CpuIndex) : ProcessRequest, IKernelRequest<int>;
 
-        public record Terminate(PCB PCB) : ProcessRequest, IKernelRequest<PCB>;
+        public record Terminate(PCB PCB) : ProcessRequest, IKernelRequest;
 
         public record RegisterPCB(LoadInfo LoadInfo) : ProcessRequest, IKernelRequest<PCB>;
 

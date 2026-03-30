@@ -54,6 +54,7 @@
             {
                 var logInfo = LogCatalog.SchedulingDecision(i, previousPCB, nextPCB, lastSelected[i].TimeUntilPremption);
                 kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+                
             }
             return lastSelected[i].PCB;
         }

@@ -36,11 +36,7 @@ namespace VM
                     if (r.CpuIndex >= 0 && pid >= 0)
                         kernel.SetRegister(r.CpuIndex, (int)Reg.Z, pid);
 
-                    return new KernelResult<int>(
-                        Success: pid >= 0,
-                        Data: pid,
-                        Error: pid < 0 ? "Fork failed" : null
-                    );
+                    return  pid >= 0 ? KernelResult<int>.Ok(data: pid) : KernelResult<int>.Fail(data: pid, error: "Fork failed");
                 }
                 case ProcessRequest.Exit r:
                 {
@@ -65,7 +61,7 @@ namespace VM
                 {
                     var PCB = RegisterPCB(r.LoadInfo);
                     if (PCB == PCB.Null)
-                        return KernelResult.Fail("PCB Failed");
+                        return KernelResult<PCB>.Fail(data: PCB.Null, error: "PCB Failed");
                     return KernelResult<PCB>.Ok(PCB);
                 }
                 case ProcessRequest.GetNextJob r:
@@ -75,10 +71,11 @@ namespace VM
                 }
                 case ProcessRequest.GetNextReady r:
                 {
+                    
                     if (r.QueueLevel < 0 || r.QueueLevel >= readyQueues.Length)
-                        return KernelResult.Fail("Invalid queue level");
-                    var PCB = GetNextReady(r.QueueLevel);
-                    return KernelResult<PCB>.Ok(PCB);
+                        return KernelResult<PCB>.Fail(data: PCB.Null, error: "Invalid queue level");
+                    var nextPCB = GetNextReady(r.QueueLevel);
+                    return KernelResult<PCB>.Ok(nextPCB);
                 }
                 case ProcessRequest.SetStatus r:
                 {
@@ -306,7 +303,7 @@ namespace VM
             kernel.Request(new DiagnosticsRequest.ErrorDump(PCB: PCB));
 
             RemoveFromParentChildList(PCB);
-            kernel.Request(new MemoryRequest.Free(PCB: PCB));
+            kernel.Request(new MemoryRequest.FreeProcessMemory(PCB));
             kernel.Request(new DiagnosticsRequest.RecordSchedulingStats(PCB: PCB));
             processTable.Remove(PCB.PID);
             if (processTable.Count == 0)
@@ -319,8 +316,8 @@ namespace VM
             if (parent == PCB.Null)
                 return -1;
 
-            var allocResult = kernel.Request(new MemoryRequest.Alloc(PCB: parent));
-            
+            var allocResult = kernel.Request(new MemoryRequest.AllocForProcess(parent));
+
             if (!allocResult.Success)
                 return -1;
 
