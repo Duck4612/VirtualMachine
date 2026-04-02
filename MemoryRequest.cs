@@ -12,7 +12,7 @@
 
         public record Free(MemoryRegion Region) : MemoryRequest, IKernelRequest;
 
-        public record AllocForProcess(PCB Parent) : MemoryRequest, IKernelRequest<(int LowerBound, int UpperBound)>;
+        public record AllocForProcess(PCB Parent, PCB Child) : MemoryRequest, IKernelRequest<(int LowerBound, int UpperBound)>;
 
         public record FreeProcessMemory(PCB PCB) : MemoryRequest, IKernelRequest;
     }
