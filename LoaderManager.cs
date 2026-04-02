@@ -68,21 +68,18 @@ namespace VM
             {
                 if (loadResult.Error != null)
                 {
-                    var errorInfo = new ErrorInfo(ErrorCode: loadResult.Error!.Value, Timestamp: kernel.TickCount(), Message: loadResult.ErrorMessage, PID: 0);
-                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                    kernel.LogError(new ErrorInfo(ErrorCode: loadResult.Error!.Value, Timestamp: kernel.TickCount(), Message: loadResult.ErrorMessage, PID: 0));
                 }
                 else
                 {
-                    var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidLoadInfo, Timestamp: kernel.TickCount(), Message: loadResult.ErrorMessage, PID: 0);
-                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                    kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidLoadInfo, Timestamp: kernel.TickCount(), Message: loadResult.ErrorMessage, PID: 0));
                 }
                 return false;
             }
 
             if (loadInfo == null)
             {
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidLoadInfo, Timestamp: kernel.TickCount(), Message: "Load result missing information about load", PID: 0);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidLoadInfo, Timestamp: kernel.TickCount(), Message: "Load result missing information about load", PID: 0));
                 return false;
             }
 

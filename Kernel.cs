@@ -26,13 +26,13 @@
             
             scheduler = new(this, cpu.Length);
             dispatcher = new(this, cpu);
+            ioManager = new(this);
             processManager = new(this);
             loaderManager = new(this);
             memoryManager = new(this, memory);
             executionManager = new(this, cpu);
             diagnosticsManager = new(this);
             trapManager = new(this);
-            ioManager = new(this);
 
             SetEventSubscriptions();
         }
@@ -78,16 +78,19 @@
         
         public static void LS()
         {
-            foreach (var file in Directory.GetFiles(".", "*.asm"))
+            foreach (var file in Directory.GetFiles("Programs", "*.asm"))
             {
                 Console.WriteLine(Path.GetFileName(file));
             }
 
-            foreach (var file in Directory.GetFiles(".", "*.osx"))
+            foreach (var file in Directory.GetFiles("Programs", "*.osx"))
             {
                 Console.WriteLine(Path.GetFileName(file));
             }
         }
+
+        public KernelResult Log(LogInfo logInfo) => Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+        public KernelResult LogError(ErrorInfo errorInfo) => Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
 
         public KernelResult<T> Request<T>(IKernelRequest<T> request)
         {

@@ -226,7 +226,7 @@ namespace VM
 
             var queueLevelDicts = tickInfo.Select(info => info.QueueLevels);
 
-            var PIDs = queueLevelDicts.SelectMany(dict => dict.Keys).Distinct();
+            var PIDs = new List<int>(queueLevelDicts.SelectMany(dict => dict.Keys).Distinct());
 
             var queueLevelsByPID = new Dictionary<int, int[]>();
             foreach (var PID in PIDs)

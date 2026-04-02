@@ -17,7 +17,7 @@
             this.PID = PID;
             status = ProgramStatus.New;
             registers = new Registers(bSize, PC, loaderAddress, stackSize);
-            this.path = path;
+            this.path = Path.GetFileName(path);
         }
 
         public PCB(int PID, PCB parent, (int lower, int upper) addressBounds)
@@ -27,7 +27,6 @@
 
             this.Parent = parent;
             registers = new Registers(parent.registers, addressBounds.lower);
-            registers.PC += 6;
             path = parent.path;
         }
 
@@ -41,7 +40,6 @@
         public PCB NextSibling { get; set; } = PCB.Null;
         public int ExitCode { get; set; }
         public bool IsZombie { get; set; } = false;
-        public bool IsWaitingForChild { get; set; } = false;
         public int QueueLevel { get; set; } = 0;
         public int TimeSlicesUsed { get; set; } = 0;
         public int PreemptedTimeSlices { get; set; } = 0; //Number of time slices where process was preempted by timeslice expiration

@@ -62,11 +62,15 @@ namespace VM
                 }
                 case MemoryRequest.AllocForProcess r:
                 {
-                    var region = ProcessMemoryMap[r.Parent.PID];
-                    bool success = AllocateMemory(region);
-                     return success
-                        ? KernelResult<(int, int)>.Ok(data: (region.LowerBound, region.UpperBound))
-                        : KernelResult.Fail(error: "Allocation failed");
+                    ProcessMemoryMap.TryGetValue(r.Parent.PID, out var region);
+                    
+                    if (region == null)
+                        return KernelResult<(int, int)>.Fail(data: (-1, -1), error: "No parent memory region found");
+
+                    bool success = AllocateMemoryForFork(region,out var newBounds);
+                        return success
+                        ? KernelResult<(int, int)>.Ok(data: (newBounds.start, newBounds.end))
+                        : KernelResult<(int,int)>.Fail(data: (-1,-1), error: "Allocation failed");
                 }
                 case MemoryRequest.FreeProcessMemory r:
                 {
@@ -104,8 +108,7 @@ namespace VM
 
         public void FreeMemory(MemoryRegion region)
         {
-            var logInfo = LogCatalog.FreeMemory(region.LowerBound, region.UpperBound);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.FreeMemory(region.LowerBound, region.UpperBound));
             ProcessMemoryMap.Remove(region.OwnerPid);
         }
 
@@ -118,32 +121,28 @@ namespace VM
             if (UnderBounds(lowerBound))
             {
                 var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Min: [{lowerMemoryBounds}])";
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
                 return false;
             }
 
             if (OverBounds(upperBound))
             {
                 var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Max: [{upperMemoryBounds}])";
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
                 return false;
             }
 
             if (lowerBound > upperBound)
             {
                 var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: [{lowerBound}-{upperBound}])";
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
                 return false;
             }
 
             if (Overlaping(lowerBound, upperBound, childStartRange, childEndRange))
             {
                 var message = $"Attempted Memory Allocation to protected bounds (Bounds: [{lowerBound}-{upperBound}] | Protected: [{childStartRange}-{childEndRange}])";
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.ProtectedMemory, Timestamp: kernel.TickCount(), Message: message, PID: 0);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.ProtectedMemory, Timestamp: kernel.TickCount(), Message: message, PID: 0));
                 return false;
             }
 
@@ -152,8 +151,7 @@ namespace VM
                 return false;
             }
 
-            var logInfo = LogCatalog.AllocateMemory(lowerBound, upperBound, PID);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.AllocateMemory(lowerBound, upperBound, PID));
             ProcessMemoryMap[region.OwnerPid] = region;
             return true;
         }
@@ -165,8 +163,7 @@ namespace VM
                 if (Overlaping(lowerBound, upperBound, region.LowerBound, region.UpperBound))
                 {
                     var errorMessage = $"Attempted Memory Allocation of [{lowerBound}-{upperBound}] overlaps allocated region [{region.LowerBound}-{region.UpperBound}]";
-                    var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.MemoryOverlap, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                    kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.MemoryOverlap, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
                     return true;
                 }
             }
@@ -178,31 +175,31 @@ namespace VM
             return (lower1 <= upper2 && lower2 <= upper1);
         }
 
-        public bool AllocateMemoryForFork(PCB parent, out (int start, int end) bounds)
+        public bool AllocateMemoryForFork(MemoryRegion parentRegion, out (int start, int end) bounds)
         {
-            int start = ForkStartBounds(parent.registers.SL);
-            int end = start + parent.registers.SL - 1;
+            var parentPID = parentRegion.OwnerPid;
+            int start = ForkStartBounds(parentRegion.LowerBound);
+            int end = start + parentRegion.UpperBound - parentRegion.LowerBound;
             if (start == -1)
             {
                 bounds = (-1, -1);
                 return false;
             }
 
-            var logInfo = LogCatalog.AllocateMemoryFork(start, end, parent.PID);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.AllocateMemoryFork(start, end, parentPID));
             var region = new MemoryRegion(start,end, -1); //FIX THISSSSSSSS************************************ to not have pid of -1 but the childs
-            CopyMemory(GetParentRegion(parent), region);
+            CopyMemory(GetParentRegion(parentPID), region);
             ProcessMemoryMap[region.OwnerPid] = region;
             bounds = (start, end);
 
             return true;
         }
 
-        public MemoryRegion GetParentRegion(PCB parent)
+        public MemoryRegion GetParentRegion(int parentPID)
         {
             foreach (var region in ProcessMemoryMap.Values)
             {
-                if (region.OwnerPid == parent.PID)
+                if (region.OwnerPid == parentPID)
                     return region;
             }
             return new MemoryRegion(-1, -1, -1);
@@ -227,13 +224,11 @@ namespace VM
             if ((copyFrom.UpperBound - copyFrom.LowerBound) != (copyTo.UpperBound - copyTo.LowerBound))
             {
                 var errorMessage = $"Copy from [{copyFrom.LowerBound}-{copyFrom.UpperBound}] to [{copyTo.LowerBound}-{copyTo.UpperBound}] requires matching bounds ranges";
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
                 return false;
             }
 
-            var logInfo = LogCatalog.CopyMemory(copyFrom.LowerBound, copyFrom.UpperBound, copyTo.LowerBound, copyTo.UpperBound);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.CopyMemory(copyFrom.LowerBound, copyFrom.UpperBound, copyTo.LowerBound, copyTo.UpperBound));
 
             for (int i = copyFrom.LowerBound; i <= copyFrom.UpperBound; i++)
             {

@@ -6,11 +6,13 @@
 
         public void Add(PCB PCB)
         {
-            if (!wakeups.ContainsKey(PCB.WakeupTime))
+            if (!wakeups.TryGetValue(PCB.WakeupTime, out List<PCB>? value))
             {
-                wakeups[PCB.WakeupTime] = [];
+                value = [];
+                wakeups[PCB.WakeupTime] = value;
             }
-            wakeups[PCB.WakeupTime].Add(PCB);
+
+            value.Add(PCB);
         }
 
         public List<PCB> Poll(int tickCount)

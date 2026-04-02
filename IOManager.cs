@@ -29,6 +29,11 @@
                     Wait(r.PCB, Sleeper);
                     return KernelResult.Ok();
                 }
+                case IORequest.ConnectWaitable r:
+                {
+                    ConnectWaitable(r.Waitable);
+                    return KernelResult.Ok();
+                }
                 default:
                     return KernelResult.Fail("Unknown IORequest");
             }
@@ -52,8 +57,7 @@
             var pollResult = waitable.Poll(tickCount);
             if (pollResult.Count > 0)
             {
-                var logInfo = LogCatalog.ProcessesWakingUp(pollResult, tickCount, waitable);
-                kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+                kernel.Log(LogCatalog.ProcessesWakingUp(pollResult, tickCount, waitable));
             }
             foreach (var PCB in pollResult)
             {

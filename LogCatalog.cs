@@ -126,7 +126,7 @@ namespace VM
 
         public static LogInfo Exit(PCB PCB, int exitCode)
         {
-            var message = $"PID {PCB.PID} exited with code {exitCode}";
+            var message = $"PID {PCB.PID} exited | ExitCode: {exitCode} | Status: {(PCB.IsZombie ? "Zombie" : (PCB.Parent == PCB.Null ? "Orphan" : "Standard"))}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Process;
             return Log(message, level, flag);

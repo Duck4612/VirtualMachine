@@ -36,6 +36,7 @@ namespace VM
             var resolvedPath = VMPaths.ResolveProgramPath(PCB.path);
             LoadProgram(resolvedPath, PCB.registers.BR, PCB.registers.SL, writeMemory);
             PCB.path = Path.GetFileName(resolvedPath);
+            Console.WriteLine(PCB.path);
         }
 
         public static void LoadProgram(string path, int baseAddress, int size, Action<int, byte> writeMemory)

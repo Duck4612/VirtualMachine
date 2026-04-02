@@ -3,9 +3,9 @@
     public abstract record ProcessRequest : IKernelRequest
     {
         public record Fork(PCB PCB, int CpuIndex) : ProcessRequest, IKernelRequest<int>;
-        public record Exit(PCB PCB, int ExitCode) : ProcessRequest, IKernelRequest;
+        public record Exit(PCB PCB) : ProcessRequest, IKernelRequest;
 
-        public record Wait(PCB PCB, int CpuIndex) : ProcessRequest, IKernelRequest<int>;
+        public record Wait(PCB PCB, int CpuIndex) : ProcessRequest, IKernelRequest;
 
         public record Terminate(PCB PCB) : ProcessRequest, IKernelRequest;
 

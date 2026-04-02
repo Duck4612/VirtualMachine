@@ -1,21 +1,30 @@
-﻿using static System.Runtime.InteropServices.JavaScript.JSType;
+﻿using VM;
 
 namespace VM
 {
-    public class ProcessManager(Kernel kernel)
+    public class ProcessManager
     {
-        private readonly Kernel kernel = kernel;
+        private readonly Kernel kernel;
+        public ForkHandler forkWaitable;
+
         private readonly ProcessQueue jobQueue = new("Job");
         private readonly ProcessQueue[] readyQueues = [new("First Ready"), new("Second Ready"), new("FCFS Ready")];
-        private readonly ProcessQueue waitQueue = new("Wait");
         private readonly ProcessQueue terminatingQueue = new("Terminating");
         public readonly Dictionary<int, PCB> processTable = [];
         public event Action<PCB>? PCBTerminating;
 
+        public ProcessManager(Kernel kernel)
+        {
+            this.kernel = kernel;
+            forkWaitable = new ForkHandler(terminate: PCB => SetStatus(PCB, ProgramStatus.Terminated),
+                                           setToReap: PCB => terminatingQueue.Push(PCB));
+            kernel.Request(new IORequest.ConnectWaitable(forkWaitable));
+        }
+
         private static readonly Dictionary<ProgramStatus, ProgramStatus[]> validTransitions =
         new()
         {
-        { ProgramStatus.New, new[] { ProgramStatus.Ready, ProgramStatus.Terminated } },
+        { ProgramStatus.New, new[] { ProgramStatus.New, ProgramStatus.Ready, ProgramStatus.Terminated } },
         { ProgramStatus.Ready, new[] { ProgramStatus.Running, ProgramStatus.Terminated } },
         { ProgramStatus.Running, new[] { ProgramStatus.Ready, ProgramStatus.Waiting, ProgramStatus.Terminated } },
         { ProgramStatus.Waiting, new[] { ProgramStatus.Ready, ProgramStatus.Terminated } },
@@ -32,25 +41,19 @@ namespace VM
                 case ProcessRequest.Fork r:
                 {
                     int pid = Fork(r.PCB);
-
-                    if (r.CpuIndex >= 0 && pid >= 0)
-                        kernel.SetRegister(r.CpuIndex, (int)Reg.Z, pid);
+                    r.PCB.registers.Z = pid;
 
                     return  pid >= 0 ? KernelResult<int>.Ok(data: pid) : KernelResult<int>.Fail(data: pid, error: "Fork failed");
                 }
                 case ProcessRequest.Exit r:
                 {
-                    Exit(r.PCB, r.ExitCode);
+                    forkWaitable.Exit(r.PCB);
                     return KernelResult.Ok();
                 }
                 case ProcessRequest.Wait r:
                 {
-                    int pid = Wait(r.PCB);
-
-                    if (r.CpuIndex >= 0 && pid >= 0)
-                        kernel.SetRegister(r.CpuIndex, (int)Reg.Z, pid);
-
-                    return KernelResult<int>.Ok(pid);
+                    kernel.Request(new IORequest.Wait(PCB: r.PCB, Waitable: forkWaitable));
+                    return KernelResult.Ok();
                 }
                 case ProcessRequest.Terminate r:
                 {
@@ -100,7 +103,6 @@ namespace VM
             {
                 queues[i + 1] = readyQueues[i];
             }
-            queues[^2] = waitQueue;
             queues[^1] = terminatingQueue;
             return queues;
         }
@@ -114,20 +116,17 @@ namespace VM
             return PopFromQueue(readyQueues[i]);
         }
 
-        public PCB GetNextWait() => PopFromQueue(waitQueue);
         private PCB PopFromQueue(ProcessQueue queue)
         {
             if (queue.Peek() == PCB.Null)
                 return PCB.Null;
 
-            var logInfo = LogCatalog.QueueDump(queue);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.QueueDump(queue));
             var nextFromQueue = queue.Pop();
 
-            //consider removing two loginfos in the same place
+            //consider removing two logs in the same place
 
-            logInfo = LogCatalog.Dequeue(nextFromQueue, queue); 
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.Dequeue(nextFromQueue, queue)); 
 
             return nextFromQueue;
         }
@@ -141,20 +140,18 @@ namespace VM
             var region = new MemoryRegion(lower: addressLowerBound, upper: addressUpperBound, ownerPid: PCB.PID);
             var result = kernel.Request(new MemoryRequest.Alloc(Region: region));
 
-            PCB.ArrivalTime = kernel.TickCount();
-
-            RegisterProcess(PCB, jobQueue);
+            RegisterProcess(PCB, ProgramStatus.New);
             return PCB;
         }
 
-        private void RegisterProcess(PCB PCB, ProcessQueue queue)
+        private void RegisterProcess(PCB PCB, ProgramStatus status)
         {
             if (PCB == PCB.Null)
                 return;
 
             PCB.ArrivalTime = kernel.TickCount();
             processTable[PCB.PID] = PCB;
-            queue.Push(PCB);
+            SetStatus(PCB, status);
         }
 
         public void SetStatus(PCB PCB, ProgramStatus newStatus)
@@ -167,15 +164,11 @@ namespace VM
             if (!validTransitions[oldStatus].Contains(newStatus))
             {
                 var message = $"Process attempted to switch from {oldStatus} to {newStatus}";
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidStateTransition, Timestamp: kernel.TickCount(), Message: message, PID: PCB.PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidStateTransition, Timestamp: kernel.TickCount(), Message: message, PID: PCB.PID));
                 ResolveNewStatus(PCB, ProgramStatus.Terminated, now); //kill process on invalid transition
                 return;
             }
-            var logInfo = LogCatalog.StatusChange(PCB, oldStatus, newStatus);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
-
-            PCB.status = newStatus;
+            kernel.Log(LogCatalog.StatusChange(PCB, oldStatus, newStatus));
 
             ResolveOldStatus(PCB, oldStatus, now);
             ResolveNewStatus(PCB, newStatus, now);
@@ -195,12 +188,10 @@ namespace VM
                 case (ProgramStatus.Running):
                     PCB.TotalRunTime += now - PCB.LastStartRunTime;
                     PCB.TimeSlicesUsed++;
-                    var logInfo = LogCatalog.TimeSliceFinished(PCB);
-                    kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+                    kernel.Log(LogCatalog.TimeSliceFinished(PCB));
                     kernel.Request(new SchedulerRequest.ProcessFinishedTimeslice(PCB: PCB));
                     return;
                 case (ProgramStatus.Waiting):
-                    waitQueue.Remove(PCB);
                     return;
                 case (ProgramStatus.Terminated):
                     return;
@@ -209,6 +200,7 @@ namespace VM
 
         private void ResolveNewStatus(PCB PCB, ProgramStatus newStatus, int now)
         {
+            PCB.status = newStatus;
             switch (newStatus)
             {
                 case ProgramStatus.New:
@@ -221,7 +213,6 @@ namespace VM
                     readyQueues[PCB.QueueLevel].Push(PCB);
                     break;
                 case ProgramStatus.Waiting:
-                    waitQueue.Push(PCB);
                     break;
                 case ProgramStatus.Running:
                     if (PCB.StartTime == -1)
@@ -231,8 +222,9 @@ namespace VM
                     PCB.LastStartRunTime = now;
                     break;
                 case ProgramStatus.Terminated:
-                    PCBTerminating?.Invoke(PCB);                    
-                    PCB.CompletionTime = now;
+                    PCBTerminating?.Invoke(PCB);   
+                    if (PCB.CompletionTime == -1)
+                        PCB.CompletionTime = now;
                     terminatingQueue.Push(PCB);
                     break;
             }
@@ -245,8 +237,7 @@ namespace VM
             if (PCB.status != ProgramStatus.Running)
             {
                 var message = $"Attempted to preempt process not in Running state";
-                var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidPreempt, Timestamp: kernel.TickCount(), Message: message, PID: PCB.PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidPreempt, Timestamp: kernel.TickCount(), Message: message, PID: PCB.PID));
                 return;
             }
 
@@ -281,12 +272,14 @@ namespace VM
         public void ReapProcesses()
         {
             var toReap = terminatingQueue.Pop();
-            
+
             while (toReap != PCB.Null)
             {
-                var logInfo = LogCatalog.Reaping(toReap);
-                kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
-                ReapProcess(toReap);
+                if (!toReap.IsZombie)
+                {
+                    kernel.Log(LogCatalog.Reaping(toReap));
+                    ReapProcess(toReap);
+                }
                 toReap = terminatingQueue.Pop();
             }
         }
@@ -295,27 +288,24 @@ namespace VM
         {
             if (errorCode != null)
             {
-                var errorInfo = new ErrorInfo(ErrorCode: errorCode.Value, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PCB.PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: errorCode.Value, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PCB.PID));
             }
 
             kernel.Request(new DiagnosticsRequest.CoreDump(PCB: PCB));
             kernel.Request(new DiagnosticsRequest.ErrorDump(PCB: PCB));
-
-            RemoveFromParentChildList(PCB);
-            kernel.Request(new MemoryRequest.FreeProcessMemory(PCB));
+            
             kernel.Request(new DiagnosticsRequest.RecordSchedulingStats(PCB: PCB));
+
+            ForkHandler.OrphanizeChildren(PCB);
+            ForkHandler.RemoveFromParentChildList(PCB);
+            kernel.Request(new MemoryRequest.FreeProcessMemory(PCB));
             processTable.Remove(PCB.PID);
             if (processTable.Count == 0)
                 kernel.ReportIfIdle();
-            terminatingQueue.Remove(PCB);
         }
 
         public int Fork(PCB parent)
         {
-            if (parent == PCB.Null)
-                return -1;
-
             var allocResult = kernel.Request(new MemoryRequest.AllocForProcess(parent));
 
             if (!allocResult.Success)
@@ -326,118 +316,12 @@ namespace VM
             
             if (child == PCB.Null)
                 return -1;
+            ForkHandler.AddToParentChildList(child);
+            RegisterProcess(child, ProgramStatus.Ready);
 
-            child.ArrivalTime = kernel.TickCount();
-
-            AddToParentChildList(child);
-            child.status = ProgramStatus.Ready;
-            child.LastReadyTime = kernel.TickCount();
-            RegisterProcess(child, readyQueues[0]);
-
-            var logInfo = LogCatalog.Fork(parent, child);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.Fork(parent, child));
 
             return child.PID;
-        }
-
-        private static void AddToParentChildList(PCB child)
-        {
-            var parent = child.Parent;
-            if (parent.FirstChild == PCB.Null)
-            {
-                parent.FirstChild = child;
-                return;
-            }
-
-            var nextChild = parent.FirstChild;
-            while (nextChild.NextSibling != PCB.Null)
-            {
-                nextChild = nextChild.NextSibling;
-            }
-            nextChild.NextSibling = child;
-        }
-
-        public void Exit(PCB PCB, int exitCode)
-        {
-            PCB.ExitCode = exitCode;
-            PCB.status = ProgramStatus.Terminated;
-
-            var parent = PCB.Parent;
-
-            if (parent == PCB.Null)
-            {
-                //child is orphan
-
-            }
-            else if (parent.IsWaitingForChild)
-            {
-                parent.IsWaitingForChild = false;
-
-                // Return child's PID to parent
-                var returnInfo = PCB.PID;
-                parent.registers[(int)Reg.Z] = returnInfo;
-                SetStatus(parent, ProgramStatus.Ready);
-            }
-            else
-            {
-                PCB.IsZombie = true;
-                return; // do not free yet
-            }
-
-            var logInfo = LogCatalog.Exit(PCB, exitCode);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
-            SetStatus(PCB, ProgramStatus.Terminated);
-        }
-
-
-
-        public int Wait(PCB parent)
-        {
-            if (parent == PCB.Null)
-                return -1;
-
-            var child = parent.FirstChild;
-            if (child == PCB.Null)     //parent has no children? MAKE DECISION ON WHAT SHOULD HAPPEN WHEN NO CHILDREN CALLS WAIT
-                return -1;
-
-            while (child != PCB.Null)
-            {
-                if (child.IsZombie)
-                {
-                    int pid = child.PID;
-                    SetStatus(child, ProgramStatus.Terminated);
-                    return pid;
-                }
-
-                child = child.NextSibling;
-            }
-
-            parent.IsWaitingForChild = true;
-            SetStatus(parent, ProgramStatus.Waiting);
-
-            return -1; // value not used since parent is blocked
-        }
-
-        private static void RemoveFromParentChildList(PCB child)
-        {
-            var parent = child.Parent;
-
-            if (parent.FirstChild == child)
-            {
-                parent.FirstChild = child.NextSibling;
-                return;
-            }
-
-            var current = parent.FirstChild;
-            while (current != PCB.Null && current != null)
-            {
-                if (current.NextSibling == child)
-                {
-                    current.NextSibling = child.NextSibling;
-                    break;
-                }
-                current = current.NextSibling;
-            }
         }
     }
 }

@@ -35,8 +35,7 @@
         public void SetSchedulingAlgorithm(ISchedulingAlgorithm algorithm)
         {
             Algorithm = algorithm;
-            var logInfo = LogCatalog.SchedulingAlgorithmSet(algorithm);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.SchedulingAlgorithmSet(algorithm));
 
         }
 
@@ -52,8 +51,7 @@
             var nextPCB = lastSelected[i].PCB;
             if (previousPCB != PCB.Null && previousPCB != nextPCB)
             {
-                var logInfo = LogCatalog.SchedulingDecision(i, previousPCB, nextPCB, lastSelected[i].TimeUntilPremption);
-                kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+                kernel.Log(LogCatalog.SchedulingDecision(i, previousPCB, nextPCB, lastSelected[i].TimeUntilPremption));
                 
             }
             return lastSelected[i].PCB;
@@ -76,8 +74,7 @@
             if (PCB == PCB.Null)
                 return;
 
-            var logInfo = LogCatalog.TimeQuantumExpired(PCB, i);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.TimeQuantumExpired(PCB, i));
             ProcessPreempted?.Invoke(PCB, i);
         }
 
@@ -113,8 +110,7 @@
                 default:
                     break;
             }
-            var logInfo = LogCatalog.PCBQueueLevelAdjusted(PCB, successRate);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.PCBQueueLevelAdjusted(PCB, successRate));
             PCB.PreemptedTimeSlices = 0;
             PCB.TimeSlicesUsed = 0;            
         }

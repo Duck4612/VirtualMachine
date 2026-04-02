@@ -24,8 +24,7 @@
             else if (result.Error != null)
             {
                 kernel.EnterKernelMode(PCB, cpuIndex);
-                var errorInfo = new ErrorInfo(ErrorCode: (ErrorCode)result.Error, Timestamp: kernel.TickCount(), Message: result.Message, PID: PCB.PID);
-                kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                kernel.LogError(new ErrorInfo(ErrorCode: (ErrorCode)result.Error, Timestamp: kernel.TickCount(), Message: result.Message, PID: PCB.PID));
                 kernel.Request(new ProcessRequest.Terminate(PCB: PCB));
             }
         }

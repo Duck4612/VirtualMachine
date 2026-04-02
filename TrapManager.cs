@@ -15,8 +15,7 @@
 
         public IKernelResult HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
         {
-            var logInfo = LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt);
-            kernel.Request(new DiagnosticsRequest.Log(LogInfo: logInfo));
+            kernel.Log(LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt));
             switch (interrupt)
             {
                 case INTRPT.Halt:
@@ -29,7 +28,9 @@
                     kernel.Request(new ProcessRequest.Wait(PCB: PCB, CpuIndex: cpuIndex));
                     break;
                 case INTRPT.Exit:
-                    kernel.Request(new ProcessRequest.Exit(PCB: PCB, ExitCode: PCB.registers.Z));
+                    PCB.ExitCode = PCB.registers.Z;
+                    kernel.Request(new ProcessRequest.Exit(PCB: PCB));
+                    kernel.Log(LogCatalog.Exit(PCB, PCB.ExitCode));
                     break;
                 case INTRPT.INT10:
                     Console.ReadLine();
@@ -64,8 +65,7 @@
                     kernel.Request(new IORequest.Sleep(PCB: PCB));
                     break;
                 default:
-                    var errorInfo = new ErrorInfo(ErrorCode: ErrorCode.InvalidTrap, Timestamp: kernel.TickCount(), Message: $"Loading unknown interrupt: {interrupt}", PID: PCB.PID);
-                    kernel.Request(new DiagnosticsRequest.LogError(ErrorInfo: errorInfo));
+                    kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidTrap, Timestamp: kernel.TickCount(), Message: $"Loading unknown interrupt: {interrupt}", PID: PCB.PID));
                     break;
             }
 
