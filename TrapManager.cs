@@ -32,8 +32,28 @@
                     kernel.Request(new ProcessRequest.Exit(PCB: PCB));
                     kernel.Log(LogCatalog.Exit(PCB, PCB.ExitCode));
                     break;
-                case INTRPT.INT10:
-                    Console.ReadLine();
+                case INTRPT.SemInit:
+                    var initialCount = PCB.registers.R0;
+                    kernel.Request(new IPCRequest.CreateSemaphore(initialCount));
+                    break;
+                case INTRPT.SemWait:
+                    break;
+                case INTRPT.SemSignal:
+                    break;
+                case INTRPT.MutexInit:
+                    break;
+                case INTRPT.MutexLock:
+                    break;
+                case INTRPT.MutexUnlock:
+                    break;
+                case INTRPT.ShmOpen:
+                    break;
+                case INTRPT.MMap:
+                    break;
+                case INTRPT.ShmDt:
+
+                    break;
+                case INTRPT.ShmUnlink:
                     break;
                 case INTRPT.Print0:
                     Output($"The result of register 0 is {PCB.registers.R0}");
@@ -54,7 +74,7 @@
                     Output($"The result of register 5 is {PCB.registers.R5}");
                     break;
                 case INTRPT.IOSimulation:
-                    IOSimulation(PCB, cpuIndex);
+                    IOSimulation(PCB);
                     break;
                 case INTRPT.QueueLevelOutput:
                     Output($"PID {PCB.PID} current queue level: {PCB.QueueLevel}");
@@ -72,7 +92,7 @@
             return KernelResult.Ok();
         }
 
-        private void IOSimulation(PCB PCB, int cpuIndex)
+        private void IOSimulation(PCB PCB)
         {
             PCB.registers.R1 += 1; //increment total cpu count
             PCB.registers.R3 -= 1; //decrement remaining cpu time

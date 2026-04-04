@@ -12,6 +12,7 @@
             }
             return array;
         }
+
         public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "", int stackSize = 0)
         {
             this.PID = PID;
@@ -20,13 +21,12 @@
             this.path = Path.GetFileName(path);
         }
 
-        public PCB(int PID, PCB parent, (int lower, int upper) addressBounds)
+        public PCB(int PID, PCB parent)
         {
             this.PID = PID;
             status = ProgramStatus.New;
-
-            this.Parent = parent;
-            registers = new Registers(parent.registers, addressBounds.lower);
+            registers = new Registers();
+            Parent = parent;
             path = parent.path;
         }
 
@@ -44,7 +44,7 @@
         public int TimeSlicesUsed { get; set; } = 0;
         public int PreemptedTimeSlices { get; set; } = 0; //Number of time slices where process was preempted by timeslice expiration
         // Timing
-        public int ArrivalTime { get; set; }            //Time when status is first set to ProgramStatus.Ready
+        public int ArrivalTime { get; set; } = -1;      //Time when status is first set to ProgramStatus.Ready
         public int StartTime { get; set; } = -1;        //Time when status is first set to ProgramStatus.Running
         public int CompletionTime { get; set; } = -1;   //Time when status is set to ProgramStatus.Terminated
 

@@ -2,8 +2,8 @@
 {
     public class Scheduler(Kernel kernel, int cpuLength)
     {
-        private readonly Kernel kernel = kernel;    
-        private ISchedulingAlgorithm Algorithm = new RoundRobin(8);
+        private readonly Kernel kernel = kernel;
+        private ISchedulingAlgorithm Algorithm = new MultiLevelFeedback(10, 3);
         private readonly SchedulingDecision[] lastSelected = SchedulingDecision.Array(cpuLength);
         public event Action<PCB, int>? ProcessPreempted;
         private const int slicesPerEvaluation = 5;
@@ -28,7 +28,7 @@
                         return KernelResult.Ok();
                     }
                 default:
-                    return KernelResult.Fail($"Unknown scheduler request");
+                    return KernelResult.Fail();
             }
         }
 

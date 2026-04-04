@@ -14,6 +14,7 @@
         private readonly Scheduler scheduler;
         private readonly Dispatcher dispatcher;
         private readonly IOManager ioManager;
+        private readonly IPCManager ipcManager;
         public event Action? ReportIdle;
 
         public readonly Action Reboot;
@@ -33,6 +34,7 @@
             executionManager = new(this, cpu);
             diagnosticsManager = new(this);
             trapManager = new(this);
+            ipcManager = new(this);
 
             SetEventSubscriptions();
         }
@@ -103,6 +105,7 @@
                 TrapRequest r => (KernelResult<T>)(object)trapManager.HandleRequest(r),
                 DiagnosticsRequest r => (KernelResult<T>)(object)diagnosticsManager.HandleRequest(r),
                 LoaderRequest r => (KernelResult<T>)(object)loaderManager.HandleRequest(r),
+                IPCRequest r => (KernelResult<T>)(object)ipcManager.HandleRequest(r),
                 _ => throw new NotSupportedException()
             };
         }
@@ -118,6 +121,7 @@
                 TrapRequest r => (KernelResult)trapManager.HandleRequest(r),
                 DiagnosticsRequest r => (KernelResult)diagnosticsManager.HandleRequest(r),
                 LoaderRequest r => (KernelResult)loaderManager.HandleRequest(r),
+                IPCRequest r => (KernelResult)(object)ipcManager.HandleRequest(r),
                 _ => throw new NotSupportedException()
             };
         }

@@ -2,10 +2,11 @@
 {
     public abstract record SchedulerRequest : IKernelRequest
     {
-        public record SetSchedulingAlgorithm(ISchedulingAlgorithm Algorithm) : SchedulerRequest, IKernelRequest;
+        public int RequestingPID { get; init; } = 0;
+        public record SetSchedulingAlgorithm(ISchedulingAlgorithm Algorithm) : SchedulerRequest;
 
-        public record ProcessFinishedTimeslice(PCB PCB) : SchedulerRequest, IKernelRequest;
+        public record ProcessFinishedTimeslice(PCB PCB) : SchedulerRequest;
 
-        public record ScheduleDetails() : SchedulerRequest, IKernelRequest;
+        public record ScheduleDetails() : SchedulerRequest;
     }
 }

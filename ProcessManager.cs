@@ -43,7 +43,7 @@ namespace VM
                     int pid = Fork(r.PCB);
                     r.PCB.registers.Z = pid;
 
-                    return  pid >= 0 ? KernelResult<int>.Ok(data: pid) : KernelResult<int>.Fail(data: pid, error: "Fork failed");
+                    return  pid >= 0 ? KernelResult<int>.Ok(data: pid) : KernelResult<int>.Fail(data: pid);
                 }
                 case ProcessRequest.Exit r:
                 {
@@ -64,7 +64,7 @@ namespace VM
                 {
                     var PCB = RegisterPCB(r.LoadInfo);
                     if (PCB == PCB.Null)
-                        return KernelResult<PCB>.Fail(data: PCB.Null, error: "PCB Failed");
+                        return KernelResult<PCB>.Fail(data: PCB.Null);
                     return KernelResult<PCB>.Ok(PCB);
                 }
                 case ProcessRequest.GetNextJob r:
@@ -76,7 +76,7 @@ namespace VM
                 {
                     
                     if (r.QueueLevel < 0 || r.QueueLevel >= readyQueues.Length)
-                        return KernelResult<PCB>.Fail(data: PCB.Null, error: "Invalid queue level");
+                        return KernelResult<PCB>.Fail(data: PCB.Null);
                     var nextPCB = GetNextReady(r.QueueLevel);
                     return KernelResult<PCB>.Ok(nextPCB);
                 }
@@ -91,7 +91,8 @@ namespace VM
                     return KernelResult<ProcessQueue[]>.Ok(queues);
                 }
                 default:
-                    return KernelResult.Fail($"Unknown ProcessRequest");
+                    // Consider returning an error here instead of just failing with no message
+                    return KernelResult.Fail();
             }
         }
 
@@ -108,7 +109,7 @@ namespace VM
         }
 
         private PCB CreatePCB(LoadInfo loadInfo) => new(AssignPID(), loadInfo.BSize, loadInfo.PC, loadInfo.LoaderAddress, loadInfo.FilePath);
-        private PCB ChildPCB(PCB parent, (int, int) addressBounds) => new(AssignPID(), parent, addressBounds);
+        private PCB ChildPCB(PCB parent) => new(AssignPID(), parent);
 
         public PCB GetNextJob() => PopFromQueue(jobQueue);
         public PCB GetNextReady(int i)
@@ -284,13 +285,8 @@ namespace VM
             }
         }
 
-        private void ReapProcess(PCB PCB, ErrorCode? errorCode = null, string? errorMessage = null)
+        private void ReapProcess(PCB PCB)
         {
-            if (errorCode != null)
-            {
-                kernel.LogError(new ErrorInfo(ErrorCode: errorCode.Value, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PCB.PID));
-            }
-
             kernel.Request(new DiagnosticsRequest.CoreDump(PCB: PCB));
             kernel.Request(new DiagnosticsRequest.ErrorDump(PCB: PCB));
             
@@ -306,16 +302,21 @@ namespace VM
 
         public int Fork(PCB parent)
         {
-            var allocResult = kernel.Request(new MemoryRequest.AllocForProcess(parent));
+
+            var child = ChildPCB(parent);
+
+            if (child == PCB.Null)
+                return -1;
+
+            var allocResult = kernel.Request(new MemoryRequest.AllocForProcess(Parent: parent, Child: child));
 
             if (!allocResult.Success)
                 return -1;
 
-            var childMemoryBounds = allocResult.Data;
-            var child = ChildPCB(parent, childMemoryBounds);
+            var (LowerBound, _) = allocResult.Data;
             
-            if (child == PCB.Null)
-                return -1;
+            child.registers = new Registers(parent.registers, LowerBound);
+
             ForkHandler.AddToParentChildList(child);
             RegisterProcess(child, ProgramStatus.Ready);
 

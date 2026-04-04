@@ -9,11 +9,26 @@ namespace VM
         private readonly int lowerMemoryBounds;
         private readonly int upperMemoryBounds;
         private readonly Dictionary<int, MemoryRegion> ProcessMemoryMap;
-        private readonly int childStartRange = 5000;
-        private readonly int childEndRange = 7999;
+        private readonly Dictionary<string, SharedMemoryRegion> sharedSegments = [];
+        private readonly Dictionary<int, List<SharedMemoryRegion>> processRegions = [];
+        private readonly Dictionary<MemorySection, (int start, int end)> protectedSections = new()
+        {
+            { MemorySection.Fork, (5000, 7999) },
+            { MemorySection.SharedMemory, (8000, 9999) }
+        };
 
         public void WriteToMemory(int address, byte value) => memory.Write(address, value);
         public byte ReadFromMemory(int address) => memory.Read(address);
+        private string GetString(int address)
+        {
+            var bytes = new List<byte>();
+            byte currentByte;
+            while ((currentByte = memory.Read(address++)) != 0)
+            {
+                bytes.Add(currentByte);
+            }
+            return System.Text.Encoding.UTF8.GetString([.. bytes]);
+        }
 
         public MemoryManager(Kernel kernel, MainMemory memory)
         {
@@ -31,15 +46,25 @@ namespace VM
             {
                 case Read r:
                 {
-                    if (!IsValidRange(r.Address, r.Address, 0))
-                        return KernelResult.Fail("Invalid address");
+                    if (!IsValidAddress(r.Address, r.RequestingPID))
+                        return KernelResult.Fail();
+
+                    
 
                     return KernelResult<byte>.Ok(ReadFromMemory(r.Address));
                 }
+                case ReadString r:
+                {
+                    if (!IsValidAddress(r.Address, r.RequestingPID))
+                        return KernelResult.Fail();
+
+                    var str = GetString(r.Address);
+                    return KernelResult<string>.Ok(str);
+                    }
                 case Write r:
                 {
-                    if (!IsValidRange(r.Address,r.Address,0))
-                        return KernelResult.Fail("Invalid address");
+                    if (!IsValidAddress(r.Address, r.RequestingPID))
+                        return KernelResult.Fail();
 
                     WriteToMemory(r.Address, r.Value);
                     return KernelResult.Ok();
@@ -50,42 +75,72 @@ namespace VM
 
                     return success
                         ? KernelResult<(int,int)>.Ok(data: (r.Region.LowerBound, r.Region.UpperBound))
-                        : KernelResult<(int,int)>.Fail(data: (-1,-1), error: "Allocation failed");
+                        : KernelResult<(int,int)>.Fail(data: (-1,-1));
                 }
                 case Copy r:
                 {
                     bool success = CopyMemory(r.Source, r.Destination, r.PCB.PID);
-                    return success ? KernelResult.Ok() : KernelResult.Fail("Copy failed");
+                    return success ? KernelResult.Ok() : KernelResult.Fail();
                 }
                 case Free r:
                 {
-                    RemoveRegion(r.Region.OwnerPid);
+                    FreeRegion(r.Region);
                     return KernelResult.Ok();
                 }
                 case AllocForProcess r:
                 {                    
                     if (!TryGetRegion(r.Parent.PID, out var region))
-                        return KernelResult<(int, int)>.Fail(data: (-1, -1), error: "No parent memory region found");
+                        return KernelResult<(int, int)>.Fail(data: (-1, -1));
 
                     bool success = AllocateMemoryForFork(region, r.Child.PID, out var newBounds);
                         return success
                         ? KernelResult<(int, int)>.Ok(data: (newBounds.start, newBounds.end))
-                        : KernelResult<(int,int)>.Fail(data: (-1,-1), error: "Allocation failed");
+                        : KernelResult<(int,int)>.Fail(data: (-1,-1));
                 }
                 case FreeProcessMemory r:
                 {
-                    RemoveRegion(r.PCB.PID);
+                    FreeRegion(r.PCB.PID);
+                    return KernelResult.Ok();
+                }
+                case CreateSharedRegion r:
+                {
+                    int start = CreateShared(r.Key, r.Size, r.Owner);
+                    return start >= 0 ? KernelResult<int>.Ok(start) : KernelResult<int>.Fail(start);
+                }
+                case AttachSharedRegion r:
+                {
+                    bool success = AttachShared(r.Key, r.PCB);
+                    return success ? KernelResult.Ok() : KernelResult.Fail();
+                }
+                case DetachSharedRegion r:
+                {
+                    DetachShared(r.Key, r.PCB);
+                    return KernelResult.Ok();
+                }
+                case UnlinkSharedRegion r:
+                {
+                    UnlinkShared(r.Key, r.PCB);
                     return KernelResult.Ok();
                 }
                 default:
-                    return KernelResult.Fail("Unknown MemoryRequest");
+                    return KernelResult.Fail();
             }
         }
 
         public bool UnderBounds(int address) => address < lowerMemoryBounds;
         public bool OverBounds(int address) => address > upperMemoryBounds;
 
-        private bool IsValidRange(int lower, int upper, int pid)
+        private bool IsValidAddress(int address, int pid = 0)
+        {
+            if (UnderBounds(address) || OverBounds(address))
+            {
+                kernel.LogError(new ErrorInfo(ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"Address {address} is out of bounds [{lowerMemoryBounds}-{upperMemoryBounds}]", pid));
+                return false;
+            }
+            return true;
+        }
+
+        private bool IsValidRange(int lower, int upper, int pid = 0)
         {
             if (lower > upper)
             {
@@ -124,10 +179,13 @@ namespace VM
 
         private bool IsInProtectedRange(int lower, int upper)
         {
-            if (IsOverlaping(lower, upper, childStartRange, childEndRange))
+            foreach (var (start, end) in protectedSections.Values)
             {
-                kernel.LogError(new ErrorInfo(ErrorCode.ProtectedMemory, kernel.TickCount(), $"Attempted access to protected range [{childStartRange}-{childEndRange}]", 0));
-                return true;
+                if (IsOverlaping(lower, upper, start, end))
+                {
+                    kernel.LogError(new ErrorInfo(ErrorCode.ProtectedMemory, kernel.TickCount(), $"Attempted access to protected range [{start}-{end}]", 0));
+                    return true;
+                }
             }
 
             return false;
@@ -138,12 +196,23 @@ namespace VM
             ProcessMemoryMap[region.OwnerPid] = region;
         }
 
-        private void RemoveRegion(int pid)
+        private void FreeRegion(MemoryRegion region) => FreeRegion(region.OwnerPid);
+
+        private void FreeRegion(int pid)
         {
             if (!ProcessMemoryMap.Remove(pid))
             {
                 kernel.LogError(new ErrorInfo( ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"Attempted to remove non-existent memory region for PID {pid}", pid));
             }
+        }
+
+        private void FreeRegion(SharedMemoryRegion region)
+        {
+            foreach (var pid in region.AttachedPIDs)
+            {
+                processRegions[pid].Remove(region);
+            }
+            sharedSegments.Remove(region.Key);
         }
 
         private bool TryGetRegion(int pid, out MemoryRegion region)
@@ -172,7 +241,7 @@ namespace VM
         {
             int size = parentRegion.UpperBound - parentRegion.LowerBound;
 
-            var freeRegion = FindFreeForkRegion(size);
+            var freeRegion = FindFreeRegion(size, MemorySection.Fork);
 
             if (freeRegion.LowerBound == -1)
             {
@@ -216,23 +285,44 @@ namespace VM
             return true;
         }
 
-        private MemoryRegion FindFreeForkRegion(int size)
+        private MemoryRegion FindFreeRegion(int size, MemorySection sectionType = MemorySection.General)
         {
-            int i = childStartRange;
-
-            foreach (var region in ProcessMemoryMap.Values.OrderBy(r => r.LowerBound))
+            int newRegionStart = sectionType switch
             {
-                var childRegion = new MemoryRegion(i, i + size, -1);
-                if (childRegion.UpperBound > childEndRange)
+                MemorySection.General => lowerMemoryBounds,
+                MemorySection.Fork => protectedSections[sectionType].start,
+                MemorySection.SharedMemory => protectedSections[sectionType].start,
+                _ => throw new NotSupportedException()
+            };
+
+            int sectionUpperBound = sectionType switch
+            {
+                MemorySection.General => upperMemoryBounds,
+                MemorySection.Fork => protectedSections[sectionType].end,
+                MemorySection.SharedMemory => protectedSections[sectionType].end,
+                _ => throw new NotSupportedException()
+            };
+
+            var regionList = sectionType switch
+            {
+                MemorySection.General => ProcessMemoryMap.Values.OrderBy(r => r.LowerBound),
+                MemorySection.Fork => ProcessMemoryMap.Values.OrderBy(r => r.LowerBound),
+                MemorySection.SharedMemory => sharedSegments.Values.OrderBy(r => r.LowerBound),
+                _ => throw new NotSupportedException()
+            };
+
+            foreach (var region in regionList)
+            {
+                var newRegion = new MemoryRegion(newRegionStart, newRegionStart + size);
+                if (newRegion.UpperBound > sectionUpperBound)
                     break;
-                if (IsOverlapping(childRegion, region))
+                if (IsOverlapping(newRegion, region) || IsInProtectedRange(newRegion.LowerBound, newRegion.UpperBound))
                 {
-                    i = region.UpperBound + 1;
+                    newRegionStart = region.UpperBound + 1;
                     continue;
                 }
-                return new MemoryRegion(i, i + size, -1); // PID will be set later
+                return newRegion;
             }
-
             return new MemoryRegion(-1, -1, -1);
         }
 
@@ -259,92 +349,70 @@ namespace VM
             return true;
         }
 
-
-
-    }
-}
-
-
-//=========================================================
-/*
-
-public bool ValidAddress(int address)
-{
-    if (UnderBounds(address))
-    {
-        //LogError(ErrorCode.MemoryUnderflow);
-        return false;
-    }
-    if (OverBounds(address))
-    {
-        //LogError(ErrorCode.MemoryOverflow);
-        return false;
-    }
-    return true;
-}
-
-public void FreeMemory(MemoryRegion region)
-{
-    kernel.Log(LogCatalog.FreeMemory(region.LowerBound, region.UpperBound));
-    ProcessMemoryMap.Remove(region.OwnerPid);
-}
-
-public bool AllocateMemory(MemoryRegion region)
-{
-    var lowerBound = region.LowerBound;
-    var upperBound = region.UpperBound;
-    var PID = region.OwnerPid;
-
-    if (UnderBounds(lowerBound))
-    {
-        var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Min: [{lowerMemoryBounds}])";
-        kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
-        return false;
-    }
-
-    if (OverBounds(upperBound))
-    {
-        var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: {lowerBound}-{upperBound} | Max: [{upperMemoryBounds}])";
-        kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
-        return false;
-    }
-
-    if (lowerBound > upperBound)
-    {
-        var errorMessage = $"Invalid Memory Allocation Bounds (Bounds: [{lowerBound}-{upperBound}])";
-        kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidMemoryRange, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
-        return false;
-    }
-
-    if (Overlaping(lowerBound, upperBound, childStartRange, childEndRange))
-    {
-        var message = $"Attempted Memory Allocation to protected bounds (Bounds: [{lowerBound}-{upperBound}] | Protected: [{childStartRange}-{childEndRange}])";
-        kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.ProtectedMemory, Timestamp: kernel.TickCount(), Message: message, PID: 0));
-        return false;
-    }
-
-    if (MemoryOverlap(lowerBound, upperBound, PID))
-    {
-        return false;
-    }
-
-    kernel.Log(LogCatalog.AllocateMemory(lowerBound, upperBound, PID));
-    ProcessMemoryMap[region.OwnerPid] = region;
-    return true;
-}
-
-public bool MemoryOverlap(int lowerBound, int upperBound, int PID = 0)
-{
-    foreach (var region in ProcessMemoryMap.Values)
-    {
-        if (Overlaping(lowerBound, upperBound, region.LowerBound, region.UpperBound))
+        private int CreateShared(string key, int size, PCB owner)
         {
-            var errorMessage = $"Attempted Memory Allocation of [{lowerBound}-{upperBound}] overlaps allocated region [{region.LowerBound}-{region.UpperBound}]";
-            kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.MemoryOverlap, Timestamp: kernel.TickCount(), Message: errorMessage, PID: PID));
+            if (sharedSegments.ContainsKey(key))
+                return -1;
+
+            var region = FindFreeRegion(size);
+
+            if (region.LowerBound == -1)
+                return -1;
+
+            region.OwnerPid = owner.PID;
+
+            var shared = new SharedMemoryRegion(key, region);
+
+            shared.AttachedPIDs.Add(owner.PID);
+            sharedSegments[key] = shared;
+
+            return shared.LowerBound;
+        }
+
+        private bool AttachShared(string key, PCB pcb)
+        {
+            if (!sharedSegments.TryGetValue(key, out var region))
+            {
+                kernel.LogError(new ErrorInfo(ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"No shared memory segment found with key '{key}'", pcb.PID));
+                return false;
+            }
+
+            region.AttachedPIDs.Add(pcb.PID);
+            if (!processRegions.TryGetValue(pcb.PID, out List<SharedMemoryRegion>? value))
+            {
+                value = [];
+                processRegions[pcb.PID] = value;
+            }
+
+            value.Add(region);
+
             return true;
         }
-    }
-    return false;
-}
 
-*/
+        private void DetachShared(string key, PCB pcb)
+        {
+            if (!sharedSegments.TryGetValue(key, out var region))
+                return;
+
+            region.AttachedPIDs.Remove(pcb.PID);
+            if (processRegions.TryGetValue(pcb.PID, out var regions))
+                regions.Remove(region);
+        }
+
+        private void UnlinkShared(string key, PCB pcb)
+        {
+            if (!sharedSegments.TryGetValue(key, out var region))
+                return;
+
+            region.AttachedPIDs.Remove(pcb.PID);
+            processRegions[pcb.PID].Remove(region);
+
+            if (region.AttachedPIDs.Count == 0)
+            {
+                FreeRegion(region);
+                sharedSegments.Remove(key);
+            }
+        }
+
+    }
+}

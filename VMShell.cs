@@ -3,7 +3,7 @@ using System.Diagnostics;
 
 namespace VM
 {
-    public class VM(KernelFacade kernel) : IShell
+    public class VMShell(KernelFacade kernel) : IShell
     {
         private readonly KernelFacade kernel = kernel;
 
@@ -48,11 +48,11 @@ namespace VM
             switch (command[0].ToLower())
             {
                 case "vm":
-                    var vm = new VM(kernel);
+                    var vm = new VMShell(kernel);
                     vm.Run();
                     return;
                 case "myvm":
-                    var myvm = new VM(kernel);
+                    var myvm = new VMShell(kernel);
                     myvm.Run();
                     return;
                 case "osx":
@@ -425,7 +425,7 @@ namespace VM
             if (proc.ExitCode != 0)
                 Console.WriteLine(proc.StandardError.ReadToEnd());
         }
- 
+
 
         private void Errordump(string[] command)
         {

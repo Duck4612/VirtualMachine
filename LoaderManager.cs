@@ -31,7 +31,7 @@ namespace VM
                     arrivalQueue.Add(new ProgramArrival(r.Path, r.Arrival));
                     return KernelResult.Ok();
                 default:
-                    return KernelResult.Fail("Unknown LoaderRequest");
+                    return KernelResult.Fail();
             }
         }
 

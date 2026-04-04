@@ -98,7 +98,7 @@ namespace VM
                     return KernelResult.Ok();
 
                 default:
-                    return KernelResult.Fail($"Unknown DiagnosticsRequest");
+                    return KernelResult.Fail();
             }
         }
 

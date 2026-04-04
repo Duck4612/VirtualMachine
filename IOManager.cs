@@ -34,16 +34,26 @@
                     ConnectWaitable(r.Waitable);
                     return KernelResult.Ok();
                 }
+                case IORequest.DisconnectWaitable r:
+                {
+                    DisconnectWaitable(r.Waitable);
+                    return KernelResult.Ok();
+                }
                 default:
-                    return KernelResult.Fail("Unknown IORequest");
+                    return KernelResult.Fail();
             }
         }
 
 
 
-        public void ConnectWaitable(IWaitable waitable)
+        private void ConnectWaitable(IWaitable waitable)
         {
             waitables.Add(waitable);
+        }
+
+        private void DisconnectWaitable(IWaitable waitable)
+        {
+            waitables.Remove(waitable);
         }
 
         public void Wait(PCB PCB, IWaitable waitingOn)

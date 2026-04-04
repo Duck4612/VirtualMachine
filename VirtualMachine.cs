@@ -14,7 +14,7 @@
 
             Kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
             KernelFacade = new KernelFacade(Kernel);
-            Shell = new VM(KernelFacade);
+            Shell = new VMShell(KernelFacade);
         }
 
         public CPU[] Cpu { get; set; }
@@ -51,7 +51,7 @@
 
             Kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
             KernelFacade = new KernelFacade(Kernel);
-            Shell = new VM(KernelFacade);
+            Shell = new VMShell(KernelFacade);
         }
     }
 }
