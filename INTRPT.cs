@@ -8,10 +8,10 @@
         Exit = 3,           //Exit
 
 
-        SemInit = 10,       //init a semaphore
+        SemInit = 10,       //init a semaphore with name specified in memory at address in R0 and initial count specified in R1
         SemWait = 11,       //wait on a semaphore
         SemSignal = 12,     //signal a semaphore
-        MutexInit = 13,     //init a mutex
+        MutexInit = 13,     //init a mutex with name specified in memory at address in R0
         MutexLock = 14,     //lock a mutex
         MutexUnlock = 15,   //unlock a mutex
         ShmOpen = 16,       //Open a shared memory segment with name specified in memory at address in R0 and size specified in R1, returns handle in R0 or -1 on failure

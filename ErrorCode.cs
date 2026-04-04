@@ -39,5 +39,8 @@
         ProcessNotFound,
         QueueCorruption,
 
+        //IPC Errors
+        UnavailableIPCKey,
+
     }
 }

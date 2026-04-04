@@ -230,9 +230,94 @@ namespace VM
             var flag = VerboseFlags.Error;
             return Log(message, level, flag);
         }
-        //====================================================================
 
+        //======================== VerboseFlags.IPC ========================
+        public static LogInfo SemaphoreCreated(int pid, int initialCount, string name)
+        {
+            var message = $"PID {pid} created semaphore | InitialCount: {initialCount}  | Key: {name}";
+            var level = VerboseLevel.Info;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+        public static LogInfo SemaphoreWait(int pid, bool acquiredImmediately, string name)
+        {
+            var message = acquiredImmediately
+                ? $"PID {pid} acquired semaphore | Key: {name}"
+                : $"PID {pid} waiting on semaphore | Key: {name}";
 
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
 
+        public static LogInfo SemaphoreSignal(int pid, bool wokeProcess, string name)
+        {
+            var message = wokeProcess
+                ? $"PID {pid} signaled semaphore (woke waiting process) | Key: {name}"
+                : $"PID {pid} signaled semaphore (incremented count) | Key: {name}";
+
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+        public static LogInfo MutexCreated(int pid, string name)
+        {
+            var message = $"PID {pid} created mutex | Key: {name}";
+            var level = VerboseLevel.Info;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+        public static LogInfo MutexLock(int pid, bool acquired, string name)
+        {
+            var message = acquired
+                ? $"PID {pid} acquired mutex | Key: {name}"
+                : $"PID {pid} waiting for mutex | Key: {name}";
+
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+        public static LogInfo MutexUnlock(int pid, bool passedToNext, string name)
+        {
+            var message = passedToNext
+                ? $"PID {pid} released mutex (ownership transferred) | Key: {name}"
+                : $"PID {pid} released mutex (now free) | Key: {name}";
+
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+        public static LogInfo SharedMemoryCreated(int pid, string key, int size)
+        {
+            var message = $"PID {pid} created shared memory | Size: {size} | Key: {key}";
+            var level = VerboseLevel.Info;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+        public static LogInfo SharedMemoryAttached(int pid, string key)
+        {
+            var message = $"PID {pid} attached to shared memory | Key: {key}";
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+
+        public static LogInfo SharedMemoryDetached(int pid, string key)
+        {
+            var message = $"PID {pid} detached from shared memory | Key: {key}";
+            var level = VerboseLevel.Detailed;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
+
+        public static LogInfo SharedMemoryUnlinked(int pid, string key, int remainingAttached)
+        {
+            var message = remainingAttached == 0
+                ? $"PID {pid} unlinked shared memory | Key: {key}"
+                : $"PID {pid} unlinked shared memory | Key: {key} (still attached by {remainingAttached} processes)";
+            var level = VerboseLevel.Info;
+            var flag = VerboseFlags.IPC;
+            return Log(message, level, flag);
+        }
     }
 }

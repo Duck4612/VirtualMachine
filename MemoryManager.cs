@@ -12,11 +12,7 @@ namespace VM
         private readonly Dictionary<string, SharedMemoryRegion> sharedSegments = [];
         private readonly Dictionary<int, List<SharedMemoryRegion>> processRegions = [];
         private readonly HashSet<SharedMemoryRegion> unlinkedRegions = [];
-        private readonly Dictionary<MemorySection, (int start, int end)> protectedSections = new()
-        {
-            { MemorySection.Fork, (5000, 7999) },
-            { MemorySection.SharedMemory, (8000, 9999) }
-        };
+        private readonly Dictionary<MemorySection, (int start, int end)> protectedSections;
 
         private void WriteToMemory(int address, byte value) => memory.Write(address, value);
         private byte ReadFromMemory(int address) => memory.Read(address);
@@ -38,6 +34,11 @@ namespace VM
             lowerMemoryBounds = 0;
             upperMemoryBounds = memory.MemorySize - 1;
             ProcessMemoryMap = [];
+            protectedSections = new()
+            {
+                { MemorySection.Fork, (5000, 7999) },
+                { MemorySection.SharedMemory, (8000, 9999) }
+            };
         }
 
 
@@ -49,10 +50,10 @@ namespace VM
                 {
                     var region = GetRegionForAddress(r.Address, r.RequestingPID);
                     if (region == null)
-                        return KernelResult.Fail();
+                        return KernelResult<byte>.Fail(0);
 
                     if (!ValidRegionAccess(region, MemoryPermissions.Read, r.RequestingPID))
-                        return KernelResult.Fail();
+                        return KernelResult<byte>.Fail(0);
 
                     return KernelResult<byte>.Ok(ReadFromMemory(r.Address));
                 }
@@ -60,10 +61,10 @@ namespace VM
                 {
                     var region = GetRegionForAddress(r.Address, r.RequestingPID);
                     if (region == null)
-                        return KernelResult.Fail();
+                        return KernelResult<string>.Fail("");
 
                     if (!ValidRegionAccess(region, MemoryPermissions.Read, r.RequestingPID))
-                        return KernelResult.Fail();
+                        return KernelResult<string>.Fail("");
 
                     var str = GetString(r.Address);
                     return KernelResult<string>.Ok(str);
@@ -140,7 +141,7 @@ namespace VM
         private bool UnderBounds(int address) => address < lowerMemoryBounds;
         private bool OverBounds(int address) => address > upperMemoryBounds;
 
-        private bool RegionContainsAddress(MemoryRegion region, int address) => address >= region.LowerBound && address <= region.UpperBound;
+        private static bool RegionContainsAddress(MemoryRegion region, int address) => address >= region.LowerBound && address <= region.UpperBound;
 
 
         private MemoryRegion? GetRegionForAddress(int address, int pid = 0)
@@ -313,6 +314,8 @@ namespace VM
 
             sharedSegments[key] = shared;
 
+            kernel.Log(LogCatalog.SharedMemoryCreated(owner, key, size));
+
             return shared.LowerBound;
         }
 
@@ -334,6 +337,8 @@ namespace VM
 
             value.Add(region);
 
+            kernel.Log(LogCatalog.SharedMemoryAttached(PID, key));
+
             return region.LowerBound;
         }
 
@@ -346,8 +351,10 @@ namespace VM
             if (processRegions.TryGetValue(PID, out var regions))
                 regions.Remove(region);
 
+            kernel.Log(LogCatalog.SharedMemoryDetached(PID, key));
             if (unlinkedRegions.Contains(region) && region.AttachedPIDs.Count == 0)
             {
+                kernel.Log(LogCatalog.SharedMemoryUnlinked(PID, key, 0));
                 sharedSegments.Remove(key);
             }
         }
@@ -361,7 +368,10 @@ namespace VM
             if (processRegions.TryGetValue(PID, out var regionList))
                 regionList.Remove(region);
 
-            if (region.AttachedPIDs.Count == 0)
+            var remainingAttached = region.AttachedPIDs.Count;
+
+            kernel.Log(LogCatalog.SharedMemoryUnlinked(PID, key, remainingAttached));
+            if (remainingAttached == 0)
             {
                 sharedSegments.Remove(key);
             }

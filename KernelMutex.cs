@@ -17,20 +17,22 @@
             return false;
         }
 
-        public void Unlock(PCB pcb)
+        public bool Unlock(PCB pcb)
         {
             if (owner != pcb)
-                return; // or log error
+                return false; // or log error
 
             if (waiting.Count > 0)
             {
                 var next = waiting.Dequeue();
                 owner = next;
                 ready.Add(next);
+                return true;
             }
             else
             {
                 owner = PCB.Null;
+                return false;
             }
         }
 

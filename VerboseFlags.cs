@@ -11,6 +11,7 @@
         CPU = 1 << 4,
         Queue = 1 << 5,
         Error = 1 << 6,
+        IPC = 1 << 7,
         All = int.MaxValue
     }
 }

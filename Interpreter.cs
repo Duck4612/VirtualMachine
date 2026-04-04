@@ -3,11 +3,11 @@
     public class Interpreter
     {
         private readonly CPU cpu;
-        private readonly Func<int, Byte> Read;  //read and write functions are passed in already being conversions from physical to logical addressing
+        private readonly Func<int, byte> Read;  //read and write functions are passed in already being conversions from physical to logical addressing
         private readonly Action<int, byte> Write;
         public const int InstructionSize = 6; //all instructions are 6 bytes long
 
-        public Interpreter(CPU cpu, Func<int, Byte> Read, Action<int, byte> Write)
+        public Interpreter(CPU cpu, Func<int, byte> Read, Action<int, byte> Write)
         {
             this.cpu = cpu;
             this.Read = Read;

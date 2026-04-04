@@ -12,7 +12,7 @@
         }
 
         public bool TryAcquire()
-        {
+        {   
             if (count > 0)
             {
                 count--;
@@ -26,15 +26,17 @@
             waiting.Enqueue(pcb);
         }
 
-        public void Release()
+        public bool Release()
         {
             if (waiting.Count > 0)
             {
                 ready.Add(waiting.Dequeue());
+                return true;
             }
             else
             {
                 count++;
+                return false;
             }
         }
 

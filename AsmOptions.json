@@ -1,6 +1,6 @@
 {
-  "InputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\sem.asm",
-  "OutputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\sem.osx",
+  "InputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\shm.asm",
+  "OutputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\shm.osx",
   "LoaderAddress": 0,
   "Verbose": 1
 }
