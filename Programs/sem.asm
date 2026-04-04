@@ -1,0 +1,7 @@
+SEM .BYTE a
+
+ADR R0 SEM
+MVI R1 3
+
+SWI 10
+SWI 0

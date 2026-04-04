@@ -16,6 +16,7 @@
         InvalidMemoryRange,
         MemoryOverlap,
         ProtectedMemory,
+        PermissionDenied,
 
         //Loader Errors
         InvalidProgramHeader,

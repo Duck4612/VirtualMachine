@@ -136,10 +136,11 @@ namespace VM
         {
             var PCB = CreatePCB(loadInfo);
 
-            var addressLowerBound = loadInfo.LoaderAddress;
-            var addressUpperBound = loadInfo.LoaderAddress + loadInfo.BSize - 1;
-            var region = new MemoryRegion(lower: addressLowerBound, upper: addressUpperBound, ownerPid: PCB.PID);
-            var result = kernel.Request(new MemoryRequest.Alloc(Region: region));
+            var result = kernel.Request(new MemoryRequest.Alloc(Size: loadInfo.BSize - 1, PID: PCB.PID));
+            if (!result.Success)
+                return PCB.Null;
+
+            PCB.registers.BR = result.Data;
 
             RegisterProcess(PCB, ProgramStatus.New);
             return PCB;
@@ -294,7 +295,7 @@ namespace VM
 
             ForkHandler.OrphanizeChildren(PCB);
             ForkHandler.RemoveFromParentChildList(PCB);
-            kernel.Request(new MemoryRequest.FreeProcessMemory(PCB));
+            kernel.Request(new MemoryRequest.FreeProcessMemory(PCB.PID));
             processTable.Remove(PCB.PID);
             if (processTable.Count == 0)
                 kernel.ReportIfIdle();
@@ -308,14 +309,12 @@ namespace VM
             if (child == PCB.Null)
                 return -1;
 
-            var allocResult = kernel.Request(new MemoryRequest.AllocForProcess(Parent: parent, Child: child));
+            var allocResult = kernel.Request(new MemoryRequest.AllocFork(Size: child.Size, PID: child.PID, ParentPID: parent.PID));
 
             if (!allocResult.Success)
                 return -1;
-
-            var (LowerBound, _) = allocResult.Data;
             
-            child.registers = new Registers(parent.registers, LowerBound);
+            child.registers = new Registers(parent.registers, allocResult.Data);
 
             ForkHandler.AddToParentChildList(child);
             RegisterProcess(child, ProgramStatus.Ready);

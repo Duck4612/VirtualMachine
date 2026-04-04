@@ -13,6 +13,23 @@
             return result;
         }
 
+        private bool TryReadStringArg(int address, out string value)
+        {
+            var result = kernel.Request(new MemoryRequest.ReadString(address));
+            if (!result.Success)
+            {
+                value = string.Empty;
+                return false;
+            }
+
+            value = result.Data;
+            return true;
+        }
+
+        private static int IPCAddress(PCB PCB) => PCB.registers.R0; //Assume IPC key is passed in R0 for all IPC-related traps
+        private static int IPCValue(PCB PCB) => PCB.registers.R1; //Assume IPC value is passed in R1 for all IPC-related traps
+        private static void SetIPCResult(PCB PCB, int result) => PCB.registers.R0 = result; //Assume IPC result is returned in R0 for all IPC-related traps
+
         public IKernelResult HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
         {
             kernel.Log(LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt));
@@ -32,28 +49,13 @@
                     kernel.Request(new ProcessRequest.Exit(PCB: PCB));
                     kernel.Log(LogCatalog.Exit(PCB, PCB.ExitCode));
                     break;
-                case INTRPT.SemInit:
-                    var initialCount = PCB.registers.R0;
-                    kernel.Request(new IPCRequest.CreateSemaphore(initialCount));
+                case INTRPT.SemInit or INTRPT.SemWait or INTRPT.SemSignal or INTRPT.MutexInit or INTRPT.MutexLock or INTRPT.MutexUnlock:
+                    if (!ProcessSyncObjectTrap(PCB, interrupt))
+                        return KernelResult.Fail();
                     break;
-                case INTRPT.SemWait:
-                    break;
-                case INTRPT.SemSignal:
-                    break;
-                case INTRPT.MutexInit:
-                    break;
-                case INTRPT.MutexLock:
-                    break;
-                case INTRPT.MutexUnlock:
-                    break;
-                case INTRPT.ShmOpen:
-                    break;
-                case INTRPT.MMap:
-                    break;
-                case INTRPT.ShmDt:
-
-                    break;
-                case INTRPT.ShmUnlink:
+                case INTRPT.ShmOpen or INTRPT.ShmAt or INTRPT.ShmDt or INTRPT.ShmUnlink:
+                    if (!SharedMemoryTrap(PCB, interrupt))
+                        return KernelResult.Fail();
                     break;
                 case INTRPT.Print0:
                     Output($"The result of register 0 is {PCB.registers.R0}");
@@ -90,6 +92,68 @@
             }
 
             return KernelResult.Ok();
+        }
+
+        private bool ProcessSyncObjectTrap(PCB PCB, INTRPT intrpt)
+        {
+            if (!TryReadStringArg(IPCAddress(PCB), out var key))
+                return false;
+
+            IPCRequest request = intrpt switch
+            {
+                INTRPT.SemInit => new IPCRequest.CreateSemaphore(Key: key, InitialCount: IPCValue(PCB)),
+                INTRPT.SemWait => new IPCRequest.WaitSemaphore(PCB, key),
+                INTRPT.SemSignal => new IPCRequest.SignalSemaphore(key),
+                INTRPT.MutexInit => new IPCRequest.CreateMutex(key),
+                INTRPT.MutexLock => new IPCRequest.LockMutex(PCB, key),
+                INTRPT.MutexUnlock => new IPCRequest.UnlockMutex(PCB, key),
+                _ => throw new Exception("Invalid interrupt for ProcessSyncObjectTrap")
+            };
+
+            var result = kernel.Request(request);
+            return result.Success;
+        }
+
+        private bool SharedMemoryTrap(PCB PCB, INTRPT intrpt)
+        {
+            if (!TryReadStringArg(IPCAddress(PCB), out var key))
+                return false;
+
+            var address = IPCAddress(PCB);
+            var value = IPCValue(PCB);
+            int resultValue;
+
+            switch (intrpt)
+            {
+                case INTRPT.ShmOpen:
+                {
+                    var result = kernel.Request(new MemoryRequest.CreateSharedRegion(Key: key, Size: value, Owner: PCB.PID));
+                    if (!result.Success)
+                        return false;
+                    resultValue = result.Data;
+                    SetIPCResult(PCB, result.Data);
+                    break;
+                }
+                case INTRPT.ShmAt:
+                {
+                    var result = kernel.Request(new MemoryRequest.AttachSharedRegion(Key: key, PID: PCB.PID));
+                    if (!result.Success)
+                        return false;
+                    SetIPCResult(PCB, result.Data);
+                    break;
+                }
+                case INTRPT.ShmDt:
+                {
+                    kernel.Request(new MemoryRequest.DetachSharedRegion(Key: key, PID: PCB.PID));
+                    break;
+                }
+                case INTRPT.ShmUnlink:
+                {
+                    kernel.Request(new MemoryRequest.UnlinkSharedRegion(Key: key, PID: PCB.PID));
+                    break;
+                }
+            }
+            return true;
         }
 
         private void IOSimulation(PCB PCB)

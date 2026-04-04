@@ -57,6 +57,9 @@
         public int LastStartRunTime { get; set; } = -1; //Time when status was last set to ProgramStatus.Running
         public int WakeupTime { get; set; } = -1;
 
+
+        public int Size => registers[(int)Reg.SB] + registers[(int)Reg.BR] - 1;
+
         public override string ToString()
         {
             var pcbString = $"PID: {PID} ";

@@ -15,8 +15,9 @@
         MutexLock = 14,     //lock a mutex
         MutexUnlock = 15,   //unlock a mutex
         ShmOpen = 16,       //Open a shared memory segment with name specified in memory at address in R0 and size specified in R1, returns handle in R0 or -1 on failure
-        MMap = 17,          //Map a shared memory segment with handle specified in R0 to the process's address space, returns starting address in R0 or -1 on failure
-        ShmUnlink = 18,     //Unlink a shared memory segment with name specified in memory at address in R0, returns 0 on success or -1 on failure
+        ShmAt = 17,          //Map a shared memory segment with handle specified in R0 to the process's address space, returns starting address in R0 or -1 on failure
+        ShmDt = 18,          //Detach a shared memory segment with handle specified in R0 from the process's address space, returns 0 on success or -1 on failure
+        ShmUnlink = 19,     //Unlink a shared memory segment with name specified in memory at address in R0, returns 0 on success or -1 on failure
 
         Sleep = 20,         //Sleep for number of ticks specified in R0
 

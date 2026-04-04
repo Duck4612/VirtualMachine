@@ -6,7 +6,7 @@
         public int UpperBound { get; }
 
         public int OwnerPid { get; set; }
-        public MemoryPermissions Permissions { get; set; }
+        public Dictionary<int, MemoryPermissions> Permissions { get; set; }
 
         public int Size => UpperBound - LowerBound + 1;
 
@@ -15,6 +15,7 @@
             LowerBound = lower;
             UpperBound = upper;
             OwnerPid = ownerPid;
+            Permissions = new() { [ownerPid] = MemoryPermissions.Read | MemoryPermissions.Write | MemoryPermissions.Execute };
         }
     }
 }

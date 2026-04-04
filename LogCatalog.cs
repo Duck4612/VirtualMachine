@@ -135,9 +135,9 @@ namespace VM
         //======================== VerboseFlags.Memory ========================
 
 
-        public static LogInfo AllocateMemory(int lowerBound, int upperBound, int PID)
+        public static LogInfo AllocateMemory(int lowerBound, int upperBound, MemorySection sectionType, int PID)
         {
-            var message = $"Allocated [{lowerBound}-{upperBound}] for PID {PID}";
+            var message = $"Allocated {sectionType} Memory Block [{lowerBound}-{upperBound}] for PID {PID}";
             var level = VerboseLevel.Debug;
             var flag = VerboseFlags.Memory;
             return Log(message, level, flag);

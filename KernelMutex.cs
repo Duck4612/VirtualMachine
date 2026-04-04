@@ -1,6 +1,6 @@
 ﻿namespace VM
 {
-    public class Mutex : IWaitable
+    public class KernelMutex : IWaitable
     {
         private PCB owner = PCB.Null;
         private readonly Queue<PCB> waiting = new();
