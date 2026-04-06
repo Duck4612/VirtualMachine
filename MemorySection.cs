@@ -4,6 +4,7 @@
     {
         General,
         Fork,
-        SharedMemory
+        SharedMemory,
+        PCB
     }
 }

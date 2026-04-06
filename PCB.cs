@@ -2,10 +2,14 @@
 {
     public class PCB
     {
-        public static readonly PCB Null = new PCB(-1, 0, 0, 0, "", 0);
-        public static PCB[] Array(int size)
+        public const int Null = -1;
+        private const int bytesPerInt = 4;
+        public static readonly int PCBSize = Enum.GetValues(typeof(PCBOffset)).Cast<int>().Max() * bytesPerInt;
+        private readonly PCBMemoryAccessor mem;
+
+        public static int[] Array(int size)
         {
-            var array = new PCB[size];
+            var array = new int[size];
             for (int i = 0; i < size; i++)
             {
                 array[i] = Null;
@@ -13,52 +17,63 @@
             return array;
         }
 
-        public PCB(int PID = -1, int bSize = -1, int PC = -1, int loaderAddress = -1, string path = "", int stackSize = 0)
+        public PCB(PCBMemoryAccessor mem)
         {
-            this.PID = PID;
-            status = ProgramStatus.New;
-            registers = new Registers(bSize, PC, loaderAddress, stackSize);
-            this.path = Path.GetFileName(path);
+            this.mem = mem;
+            var regAccess = new RegisterAccess(mem, (int)PCBOffset.RegistersStart);
+            registers = new Registers(regAccess);
         }
 
-        public PCB(int PID, PCB parent)
+        public void InitializeNew(int pid)
         {
-            this.PID = PID;
-            status = ProgramStatus.New;
-            registers = new Registers();
-            Parent = parent;
-            path = parent.path;
+            PID = pid;
+            Status = ProgramStatus.New;
+
+            ExitCode = 0;
+            QueueLevel = 0;
+            TimeSlicesUsed = 0;
+            PreemptedTimeSlices = 0;
+
+            ArrivalTime = -1;
+            StartTime = -1;
+            CompletionTime = -1;
+
+            TotalRunTime = 0;
+            TotalWaitTime = 0;
+
+            LastReadyTime = -1;
+            LastStartRunTime = -1;
+            WakeupTime = -1;
+
+            var registersToSet = Enum.GetValues(typeof(Reg)).Cast<Reg>();
+            foreach (var reg in registersToSet)
+            {
+                registers[reg] = 0;
+            }
         }
 
-        public int PID; // 1 int
-        public string path;
-        public ProgramStatus status; // 1 int
-        public PCB QueuePointer = PCB.Null; // 1 int
-        public Registers registers; //R0, R1, R2, R3, R4, R5, SP, FP, SL, Z, SB, PC, BR, IR 14 ints
-        public PCB Parent { get; set; } = PCB.Null;
-        public PCB FirstChild { get; set; } = PCB.Null;
-        public PCB NextSibling { get; set; } = PCB.Null;
-        public int ExitCode { get; set; }
-        public bool IsZombie { get; set; } = false;
-        public int QueueLevel { get; set; } = 0;
-        public int TimeSlicesUsed { get; set; } = 0;
-        public int PreemptedTimeSlices { get; set; } = 0; //Number of time slices where process was preempted by timeslice expiration
-        // Timing
-        public int ArrivalTime { get; set; } = -1;      //Time when status is first set to ProgramStatus.Ready
-        public int StartTime { get; set; } = -1;        //Time when status is first set to ProgramStatus.Running
-        public int CompletionTime { get; set; } = -1;   //Time when status is set to ProgramStatus.Terminated
-
-        // Running statistics
-        public int TotalRunTime { get; set; } = 0;      //Cumulative time status has been ProgramStatus.Running
-        public int TotalWaitTime { get; set; } = 0;     //Cumulative time status has been ProgramStatus.Ready or ProgramStatus.Waiting
-
-        // Internal tracking
-        public int LastReadyTime { get; set; } = -1;    //Time when status was last set to ProgramStatus.Ready
-        public int LastStartRunTime { get; set; } = -1; //Time when status was last set to ProgramStatus.Running
-        public int WakeupTime { get; set; } = -1;
+        public Registers registers;
+        public int PID { get => mem.Read((int)PCBOffset.PID); set => mem.Write((int)PCBOffset.PID, value); }
+        public ProgramStatus Status { get => (ProgramStatus)mem.Read((int)PCBOffset.Status); set => mem.Write((int)PCBOffset.Status, (int)value); }
+        public int QueuePointer { get => mem.Read((int)PCBOffset.QueuePointer); set => mem.Write((int)PCBOffset.QueuePointer, value); } // = Null
+        public int ParentPID { get => mem.Read((int)PCBOffset.ParentPID); set => mem.Write((int)PCBOffset.ParentPID, value); } // = Null
+        public int FirstChildPID { get => mem.Read((int)PCBOffset.FirstChildPID); set => mem.Write((int)PCBOffset.FirstChildPID, value); } // = Null
+        public int NextSiblingPID { get => mem.Read((int)PCBOffset.NextSiblingPID); set => mem.Write((int)PCBOffset.NextSiblingPID, value); } // = Null
+        public int ExitCode { get => mem.Read((int)PCBOffset.ExitCode); set => mem.Write((int)PCBOffset.ExitCode, value); } // = 0;
+        public int QueueLevel { get => mem.Read((int)PCBOffset.QueueLevel); set => mem.Write((int)PCBOffset.QueueLevel, value); } //= 0;
+        public int TimeSlicesUsed { get => mem.Read((int)PCBOffset.TimeSlicesUsed); set => mem.Write((int)PCBOffset.TimeSlicesUsed, value); } //= 0;
+        public int PreemptedTimeSlices { get => mem.Read((int)PCBOffset.PreemptedTimeSlices); set => mem.Write((int)PCBOffset.PreemptedTimeSlices, value); } //= 0; //Number of time slices where process was preempted by timeslice expiration
+        public int ArrivalTime { get => mem.Read((int)PCBOffset.ArrivalTime); set => mem.Write((int)PCBOffset.ArrivalTime, value); } //= -1;      //Time when status is first set to ProgramStatus.Ready
+        public int StartTime { get => mem.Read((int)PCBOffset.StartTime); set => mem.Write((int)PCBOffset.StartTime, value); } //= -1;        //Time when status is first set to ProgramStatus.Running
+        public int CompletionTime { get => mem.Read((int)PCBOffset.CompletionTime); set => mem.Write((int)PCBOffset.CompletionTime, value); } //= -1;   //Time when status is set to ProgramStatus.Terminated
+        public int TotalRunTime { get => mem.Read((int)PCBOffset.TotalRunTime); set => mem.Write((int)PCBOffset.TotalRunTime, value); } //= 0;      //Cumulative time status has been ProgramStatus.Running
+        public int TotalWaitTime { get => mem.Read((int)PCBOffset.TotalWaitTime); set => mem.Write((int)PCBOffset.TotalWaitTime, value); } //= 0;     //Cumulative time status has been ProgramStatus.Ready or ProgramStatus.Waiting
+        public int LastReadyTime { get => mem.Read((int)PCBOffset.LastReadyTime); set => mem.Write((int)PCBOffset.LastReadyTime, value); } //= -1;    //Time when status was last set to ProgramStatus.Ready
+        public int LastStartRunTime { get => mem.Read((int)PCBOffset.LastStartRunTime); set => mem.Write((int)PCBOffset.LastStartRunTime, value); } //= -1; //Time when status was last set to ProgramStatus.Running
+        public int WakeupTime { get => mem.Read((int)PCBOffset.WakeupTime); set => mem.Write((int)PCBOffset.WakeupTime, value); } //= -1;
 
 
-        public int Size => registers[(int)Reg.SB] + registers[(int)Reg.BR] - 1;
+        public int Size => registers[Reg.SB] + registers[Reg.BR] - 1;
 
         public override string ToString()
         {

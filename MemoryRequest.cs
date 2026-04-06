@@ -10,6 +10,7 @@
 
         public record Alloc(int Size, int PID) : MemoryRequest, IKernelRequest<int>;
         public record AllocFork(int Size, int PID, int ParentPID) : MemoryRequest, IKernelRequest<int>;
+        public record AllocPCB(int PID) : MemoryRequest, IKernelRequest<PCBMemoryAccessor>;
         public record Copy(MemoryRegion Source, MemoryRegion Destination, int PID) : MemoryRequest;
 
         public record Free(MemoryRegion Region) : MemoryRequest;

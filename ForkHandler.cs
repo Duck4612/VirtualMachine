@@ -5,12 +5,14 @@
         private readonly Dictionary<PCB, int> waitingParents = [];
         private readonly List<PCB> ReadyToWake = [];
         private readonly Action<PCB> Terminate;
-        private readonly Action<PCB> SetToReap;
+        private readonly Action<PCB> Zombify;
+        private readonly Func<int, PCB?> GetPCB;
 
-        public ForkHandler(Action<PCB> terminate, Action<PCB> setToReap)
+        public ForkHandler(Action<PCB> terminate, Action<PCB> zombify, Func<int, PCB?> getPCB)
         {
             Terminate = terminate;
-            SetToReap = setToReap;
+            Zombify = zombify;
+            GetPCB = getPCB;
         }
 
         public List<PCB> Poll(int tickCount)
@@ -24,21 +26,21 @@
         public void Add(PCB parent) => Add(parent, -1);
         public void Add(PCB parent, int pidToWaitFor = -1)
         {
-            var child = parent.FirstChild;
-            if (parent == PCB.Null || child == PCB.Null)
+            var childPID = parent.FirstChildPID;
+            if (parent.PID == PCB.Null || childPID == PCB.Null)
                 return;
 
-            while (child != PCB.Null)
+            var child = GetPCB(childPID);
+            while (child != null)
             {
-                if (child.IsZombie && (child.PID == pidToWaitFor || pidToWaitFor == -1))
+                var validExitPIDs = new int[2] { child.PID, -1 };
+                if (child.Status == ProgramStatus.Zombie && validExitPIDs.Contains(pidToWaitFor))
                 {
-                    child.IsZombie = false;
-                    parent.registers[(int)Reg.Z] = child.ExitCode;
-                    SetToReap(child);
+                    Terminate(child);
                     return;
                 }
 
-                child = child.NextSibling;
+                child = GetPCB(child.NextSiblingPID);
             }
 
             waitingParents[parent] = pidToWaitFor;
@@ -46,71 +48,79 @@
 
         public void Exit(PCB PCB)
         {
-            var parent = PCB.Parent;
-            if (parent == PCB.Null)
+            var parent = GetPCB(PCB.ParentPID);
+            var validExitPIDs = new int[2] { PCB.PID, -1 };
+            if (parent == null)
             {
                 //child is orphan
-
+                Terminate(PCB);
             }
-            else if (waitingParents.TryGetValue(parent, out int value) && (value == PCB.PID || value == -1))
+            else if (waitingParents.TryGetValue(parent, out int value) && validExitPIDs.Contains(value))
             {
                 ReadyToWake.Add(parent);
                 waitingParents.Remove(parent);
-                parent.registers[(int)Reg.Z] = PCB.ExitCode;
+                Terminate(PCB);
             }
             else
             {
-                PCB.IsZombie = true;
-            }
-            Terminate(PCB);
-        }
-
-
-        public static void OrphanizeChildren(PCB parent)
-        {
-            var child = parent.FirstChild;
-            while (child != PCB.Null)
-            {
-                child.Parent = PCB.Null;
-                child = child.NextSibling;
+                Zombify(PCB);
             }
         }
 
-        public static void AddToParentChildList(PCB child)
+
+        public void OrphanizeChildren(PCB parent)
         {
-            var parent = child.Parent;
-            if (parent.FirstChild == PCB.Null)
+            var child = GetPCB(parent.FirstChildPID);
+            while (child != null)
             {
-                parent.FirstChild = child;
+                child.ParentPID = PCB.Null;
+                child = GetPCB(child.NextSiblingPID);
+            }
+        }
+
+        public void AddToParentChildList(PCB child)
+        {
+            var parent = GetPCB(child.ParentPID);
+            if (parent == null)
+                return;
+
+            if (parent.FirstChildPID == PCB.Null)
+            {
+                parent.FirstChildPID = child.PID;
                 return;
             }
 
-            var nextChild = parent.FirstChild;
-            while (nextChild.NextSibling != PCB.Null)
+            var nextChild = GetPCB(parent.FirstChildPID)!;
+            while (nextChild.NextSiblingPID != PCB.Null)
             {
-                nextChild = nextChild.NextSibling;
+                nextChild = GetPCB(nextChild.NextSiblingPID)!;
             }
+            nextChild.NextSiblingPID = child.PID;
             parent.registers.Z = child.PID;
         }
-        public static void RemoveFromParentChildList(PCB child)
-        {
-            var parent = child.Parent;
 
-            if (parent.FirstChild == child)
+        public void RemoveFromParentChildList(PCB child)
+        {
+            var parent = GetPCB(child.ParentPID);
+            if (parent == null)
+                return;
+
+            if (parent.FirstChildPID == child.PID)
             {
-                parent.FirstChild = child.NextSibling;
+                parent.FirstChildPID = child.NextSiblingPID;
                 return;
             }
 
-            var current = parent.FirstChild;
-            while (current != PCB.Null && current != null)
+            var current = parent.FirstChildPID;
+            while (current != PCB.Null)
             {
-                if (current.NextSibling == child)
+                var currentPCB = GetPCB(current)!;
+                if (currentPCB.NextSiblingPID == child.PID)
                 {
-                    current.NextSibling = child.NextSibling;
+                    currentPCB.NextSiblingPID = child.NextSiblingPID;
                     break;
                 }
-                current = current.NextSibling;
+                current = currentPCB.NextSiblingPID;
             }
         }
     }

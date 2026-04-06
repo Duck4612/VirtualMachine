@@ -11,14 +11,14 @@
             cpu[i].EnterKernelMode();
             if (PCB != PCB.Null)
             {
-                PCB.registers = cpu[i].SaveContext();
+                cpu[i].SaveContext(PCB.registers);
                 loadedPCB[i] = PCB.Null;
             }
         }
 
         public void SetRegister(int cpuIndex, int reg, int value)
         {
-            cpu[cpuIndex].SetRegister(reg, value);
+            cpu[cpuIndex].SetRegister((Reg)reg, value);
         }
 
         public void EnterUserMode(PCB PCB, int i)
@@ -40,7 +40,7 @@
 
             if (nextPCB != PCB.Null)
             {
-                if (nextPCB.status != ProgramStatus.Running)
+                if (nextPCB.Status != ProgramStatus.Running)
                     kernel.Request(new ProcessRequest.SetStatus(PCB: nextPCB, Status: ProgramStatus.Running));
                 cpu[cpuIndex].LoadContext(nextPCB.registers);
             }
@@ -50,7 +50,7 @@
 
         private void SaveRegisters(int cpuIndex)
         {
-            loadedPCB[cpuIndex].registers = cpu[cpuIndex].SaveContext();
+            cpu[cpuIndex].SaveContext(loadedPCB[cpuIndex].registers);
         }
 
         public void SaveContextForTerminatingPCB(PCB terminatingPCB)

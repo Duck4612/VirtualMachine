@@ -5,15 +5,21 @@ namespace VM
     public class ProcessQueue
     {
         public string Name { get; }
-        public PCB Head { get; set; } = PCB.Null;
-        public PCB Tail { get; set; } = PCB.Null;
+        public int Head { get; set; } = PCB.Null;
+        public int Tail { get; set; } = PCB.Null;
         public int Count { get; set; } = 0;
-        public ProcessQueue(string name)
+
+        private readonly Func<int, int> getNext;
+        private readonly Action<int, int> setNext;
+
+        public ProcessQueue(string name, Func<int, int> getNext, Action<int, int> setNext)
         {
             Name = name;
+            this.getNext = getNext;
+            this.setNext = setNext;
         }
 
-        public PCB Pop()
+        public int Pop()
         {
             if (Head == PCB.Null)
                 return PCB.Null; // Queue is empty
@@ -22,7 +28,7 @@ namespace VM
             return popped;
         }
 
-        public PCB Peek()
+        public int Peek()
         {
             return Head;
         }
@@ -41,7 +47,7 @@ namespace VM
             return sb.ToString();
         }
 
-        public void Push(PCB PCB)
+        public void Push(int PID)
         {
 
             if (PCB == PCB.Null)
@@ -59,7 +65,7 @@ namespace VM
             Tail.QueuePointer = PCB.Null;
         }
 
-        public void Remove(PCB PCB)
+        public void Remove(int PID)
         {
 
             if (PCB == PCB.Null)

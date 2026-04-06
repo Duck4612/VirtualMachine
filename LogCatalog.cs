@@ -41,9 +41,9 @@ namespace VM
             return Log(message, level, flag);
         }
 
-        public static LogInfo TimeQuantumExpired(PCB PCB, int cpuIndex)
+        public static LogInfo TimeQuantumExpired(int PID, int cpuIndex)
         {
-            var message = $"CPU {cpuIndex}: Time quantum expired for PID {PCB.PID}";
+            var message = $"CPU {cpuIndex}: Time quantum expired for PID {PID}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Scheduler;
             return Log(message, level, flag);
@@ -65,15 +65,15 @@ namespace VM
             return Log(message, level, flag);
         }
 
-        public static LogInfo ProcessesWakingUp(List<PCB> PCBs, int tickCount, IWaitable waitable)
+        public static LogInfo ProcessesWakingUp(List<int> PIDs, int tickCount, IWaitable waitable)
         {
             string message = "";
-            if (PCBs.Count > 0)
+            if (PIDs.Count > 0)
             {
                 message += "PIDs ";
-                foreach (var PCB in PCBs)
+                foreach (var PID in PIDs)
                 {
-                    message += $" {PCB.PID}";
+                    message += $" {PID}";
                 }
                 message += $" finished waiting on {waitable} at tickcount {tickCount}";
             }
@@ -84,41 +84,41 @@ namespace VM
         }
 
         //======================== VerboseFlags.Process ========================
-        public static LogInfo PCBRegistered(PCB PCB)
+        public static LogInfo PCBRegistered(int PID, int now)
         {
-            var message = $"Registered PCB PID {PCB.PID} (Arrival={PCB.ArrivalTime})";
+            var message = $"Registered PCB PID {PID} (Arrival={now})";
             var level = VerboseLevel.Info;
             var flag = VerboseFlags.Process;
             return Log(message, level, flag);
         }
 
-        public static LogInfo Reaping(PCB PCB)
+        public static LogInfo Reaping(int PID)
         {
-            var message = $"Reaping {PCB.PID}";
+            var message = $"Reaping {PID}";
             var level = VerboseLevel.Debug;
             var flag = VerboseFlags.Error;
             return Log(message, level, flag);
         }
 
-        public static LogInfo StatusChange(PCB PCB, ProgramStatus oldStatus, ProgramStatus newStatus)
+        public static LogInfo StatusChange(int PID, ProgramStatus oldStatus, ProgramStatus newStatus)
         {
-            var message = $"Process {PCB.PID} status changing from {oldStatus} to {newStatus}";
+            var message = $"Process {PID} status changing from {oldStatus} to {newStatus}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Process;
             return Log(message, level, flag);
         }
 
-        public static LogInfo Fork(PCB parent, PCB child)
+        public static LogInfo Fork(int parent, int child)
         {
-            var message = $"Fork: Parent {parent.PID} -> Child {child.PID}";
+            var message = $"Fork: Parent {parent} -> Child {child}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Process;
             return Log(message, level, flag);
         }
 
-        public static LogInfo WaitForChild(PCB parent)
+        public static LogInfo WaitForChild(int PID)
         {
-            var message = $"PID {parent.PID} waiting for child process";
+            var message = $"PID {PID} waiting for child process";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Process;
             return Log(message, level, flag);
@@ -126,7 +126,7 @@ namespace VM
 
         public static LogInfo Exit(PCB PCB, int exitCode)
         {
-            var message = $"PID {PCB.PID} exited | ExitCode: {exitCode} | Status: {(PCB.IsZombie ? "Zombie" : (PCB.Parent == PCB.Null ? "Orphan" : "Standard"))}";
+            var message = $"PID {PCB.PID} exited | ExitCode: {exitCode} | Status: {(PCB.ParentPID == PCB.Null ? "Orphan" : PCB.Status)}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Process;
             return Log(message, level, flag);
@@ -167,48 +167,48 @@ namespace VM
             return Log(message, level, flag);
         }
         //======================== VerboseFlags.Trap ========================
-        public static LogInfo TrapInvoked(int cpuIndex, PCB PCB, INTRPT interrupt)
+        public static LogInfo TrapInvoked(int cpuIndex, int PID, INTRPT interrupt)
         {
-            var message = $"CPU {cpuIndex}: PID {PCB.PID} invoked trap {interrupt}";
+            var message = $"CPU {cpuIndex}: PID {PID} invoked trap {interrupt}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Trap;
             return Log(message, level, flag);
         }
         //======================== VerboseFlags.CPU ========================
-        public static LogInfo InstructionExecuted(int cpuIndex, PCB PCB)
+        public static LogInfo InstructionExecuted(int cpuIndex, int PID)
         {
-            var message = $"CPU {cpuIndex}: Executed instruction for PID {PCB.PID}";    //somehow wire to also get the instruction in the message?
+            var message = $"CPU {cpuIndex}: Executed instruction for PID {PID}";    //somehow wire to also get the instruction in the message?
             var level = VerboseLevel.Trace;
             var flag = VerboseFlags.CPU;
             return Log(message, level, flag);
         }
 
-        public static LogInfo ContextSwitch(int cpuIndex, PCB from, PCB to)
+        public static LogInfo ContextSwitch(int cpuIndex, int from, int to)
         {
-            var message = $"CPU {cpuIndex}: Context switch {from.PID} → {to.PID}";
+            var message = $"CPU {cpuIndex}: Context switch {from} → {to}";
             var level = VerboseLevel.Debug;
             var flag = VerboseFlags.CPU;
             return Log(message, level, flag);
         }
 
         //======================== VerboseFlags.Queue ========================
-        public static LogInfo Enqueue(PCB PCB, ProcessQueue queue)
+        public static LogInfo Enqueue(int PID, ProcessQueue queue)
         {
-            var message = $"PID {PCB.PID} enqueued to {queue.Name}";
+            var message = $"PID {PID} enqueued to {queue.Name}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Queue;
             return Log(message, level, flag);
         }
-        public static LogInfo Dequeue(PCB PCB, ProcessQueue queue)
+        public static LogInfo Dequeue(int PID, ProcessQueue queue)
         {
-            var message = $"PID {PCB.PID} dequeued from {queue.Name}";
+            var message = $"PID {PID} dequeued from {queue.Name}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Queue;
             return Log(message, level, flag);
         }
-        public static LogInfo PeekQueue(PCB PCB, ProcessQueue queue)
+        public static LogInfo PeekQueue(int PID, ProcessQueue queue)
         {
-            var message = $"PID {PCB.PID} peeked in {queue.Name}";
+            var message = $"PID {PID} peeked in {queue.Name}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.Queue;
             return Log(message, level, flag);
@@ -223,9 +223,9 @@ namespace VM
         }
 
         //======================== VerboseFlags.Error ========================
-        public static LogInfo ProcessKilled(PCB pcb, ErrorCode code)
+        public static LogInfo ProcessKilled(int PID, ErrorCode code)
         {
-            var message = $"PID {pcb.PID} terminated due to {code}";
+            var message = $"PID {PID} terminated due to {code}";
             var level = VerboseLevel.Info;
             var flag = VerboseFlags.Error;
             return Log(message, level, flag);
@@ -307,6 +307,7 @@ namespace VM
             var message = $"PID {pid} detached from shared memory | Key: {key}";
             var level = VerboseLevel.Detailed;
             var flag = VerboseFlags.IPC;
+            
             return Log(message, level, flag);
         }
 

@@ -15,7 +15,16 @@ namespace VM
         private readonly Dictionary<MemorySection, (int start, int end)> protectedSections;
 
         private void WriteToMemory(int address, byte value) => memory.Write(address, value);
+        private void WriteIntToMemory(int address, int value)
+        {
+            memory.Write(address, (byte)(value & 0xFF));
+            memory.Write(address + 1, (byte)((value >> 8) & 0xFF));
+            memory.Write(address + 2, (byte)((value >> 16) & 0xFF));
+            memory.Write(address + 3, (byte)((value >> 24) & 0xFF));
+        }
         private byte ReadFromMemory(int address) => memory.Read(address);
+        private int ReadIntFromMemory(int address) => memory.Read(address) | (memory.Read(address + 1) << 8) | (memory.Read(address + 2) << 16) | (memory.Read(address + 3) << 24);
+        
         private string GetString(int address)
         {
             var bytes = new List<byte>();
@@ -36,8 +45,9 @@ namespace VM
             ProcessMemoryMap = [];
             protectedSections = new()
             {
-                { MemorySection.Fork, (5000, 7999) },
-                { MemorySection.SharedMemory, (8000, 9999) }
+                { MemorySection.Fork, (5000, 6999) },
+                { MemorySection.SharedMemory, (8000, 9999) },
+                { MemorySection.PCB, (7000, 7999) }
             };
         }
 
@@ -81,6 +91,11 @@ namespace VM
                         WriteToMemory(r.Address, r.Value);
                     return KernelResult.Ok();
                 }
+                case AllocPCB r:
+                {
+                    var accessor = GrantPCBAccess(r.PID);
+                    return KernelResult<PCBMemoryAccessor>.Ok(data: accessor);
+                    }
                 case Alloc r:
                 {
                     int start = AllocateRegion(r.Size, MemorySection.General, r.PID);
@@ -143,6 +158,13 @@ namespace VM
 
         private static bool RegionContainsAddress(MemoryRegion region, int address) => address >= region.LowerBound && address <= region.UpperBound;
 
+        private PCBMemoryAccessor GrantPCBAccess(int PID)
+        {
+            var baseAddress = AllocateRegion(PCB.PCBSize, MemorySection.PCB, PID);
+            int read(int offset) => ReadIntFromMemory(baseAddress + offset);
+            void write(int offset, int value) => WriteIntToMemory(baseAddress + offset, value);
+            return new PCBMemoryAccessor(read, write);
+        }
 
         private MemoryRegion? GetRegionForAddress(int address, int pid = 0)
         {
