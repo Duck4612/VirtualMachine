@@ -2,19 +2,28 @@
 {
     public class PCB
     {
-        public const int Null = -1;
-        private const int bytesPerInt = 4;
+        public static readonly PCB Null = new();
+        public const int NullPID = -1;
+        public const int bytesPerInt = 4;
         public static readonly int PCBSize = Enum.GetValues(typeof(PCBOffset)).Cast<int>().Max() * bytesPerInt;
         private readonly PCBMemoryAccessor mem;
 
-        public static int[] Array(int size)
+        public static PCB[] Array(int size)
         {
-            var array = new int[size];
+            var array = new PCB[size];
             for (int i = 0; i < size; i++)
             {
                 array[i] = Null;
             }
             return array;
+        }
+
+        public PCB()
+        {
+            int fakeRead(int fakeParam) => -1;
+            void fakeWrite(int fakeParam1, int fakeParam2) { }
+            mem = new PCBMemoryAccessor(fakeRead, fakeWrite);
+            registers = new Registers(new RegisterAccess(fakeRead, fakeWrite));
         }
 
         public PCB(PCBMemoryAccessor mem)
@@ -28,6 +37,11 @@
         {
             PID = pid;
             Status = ProgramStatus.New;
+
+            QueuePointer = -1;
+            ParentPID = -1;
+            FirstChildPID = -1;
+            NextSiblingPID = -1;
 
             ExitCode = 0;
             QueueLevel = 0;
@@ -87,6 +101,9 @@
             if (obj is PCB other)
                 return this.PID == other.PID;
 
+            if (obj is int pid)
+                return this.PID == pid;
+
             return false;
         }
 
@@ -106,7 +123,33 @@
             return left.PID == right.PID;
         }
 
+        public static bool operator ==(int left, PCB? right)
+        {
+            if (right is null)
+                return false;
+
+            return left == right.PID;
+        }
+
+        public static bool operator ==(PCB? left, int right)
+        {
+            if (left is null)
+                return false;
+
+            return left.PID == right;
+        }
+
         public static bool operator !=(PCB? left, PCB? right)
+        {
+            return !(left == right);
+        }
+
+        public static bool operator !=(int left, PCB? right)
+        {
+            return !(left == right);
+        }
+
+        public static bool operator !=(PCB? left, int right)
         {
             return !(left == right);
         }

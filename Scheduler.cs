@@ -63,7 +63,7 @@
         public void CheckPreemption(int i)
         {
             var PCB = lastSelected[i].PCB;
-            if (lastSelected[i].TimeUntilPremption == 0 && PCB.status == ProgramStatus.Running)
+            if (lastSelected[i].TimeUntilPremption == 0 && PCB.Status == ProgramStatus.Running)
             {
                 PreemptProcess(PCB, i);
             }
@@ -74,7 +74,7 @@
             if (PCB == PCB.Null)
                 return;
 
-            kernel.Log(LogCatalog.TimeQuantumExpired(PCB, i));
+            kernel.Log(LogCatalog.TimeQuantumExpired(PCB.PID, i));
             ProcessPreempted?.Invoke(PCB, i);
         }
 

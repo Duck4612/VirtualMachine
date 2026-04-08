@@ -19,7 +19,7 @@ namespace VM
 
         public SchedulingDecision Schedule(Func<int, PCB> getNextReady, SchedulingDecision lastDecision)
         {
-            if (lastDecision.PCB.status == ProgramStatus.Running && lastDecision.TimeUntilPremption > 0)
+            if (lastDecision.PCB.Status == ProgramStatus.Running && lastDecision.TimeUntilPremption > 0)
             {
                 return new SchedulingDecision(PCB: lastDecision.PCB, timeUntilPremption: lastDecision.TimeUntilPremption - 1);
             }

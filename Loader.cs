@@ -31,13 +31,6 @@ namespace VM
             }
         }
 
-        public static void LoadPCB(PCB PCB, Action<int, byte> writeMemory)
-        {
-            var resolvedPath = VMPaths.ResolveProgramPath(PCB.path);
-            LoadProgram(resolvedPath, PCB.registers.BR, PCB.registers.SL, writeMemory);
-            PCB.path = Path.GetFileName(resolvedPath);
-        }
-
         public static void LoadProgram(string path, int baseAddress, int size, Action<int, byte> writeMemory)
         {
             path = VMPaths.ResolveProgramPath(path);

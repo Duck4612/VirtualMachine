@@ -41,7 +41,7 @@
             if (nextPCB != PCB.Null)
             {
                 if (nextPCB.Status != ProgramStatus.Running)
-                    kernel.Request(new ProcessRequest.SetStatus(PCB: nextPCB, Status: ProgramStatus.Running));
+                    kernel.Request(new ProcessRequest.SetStatus(PID: nextPCB.PID, Status: ProgramStatus.Running));
                 cpu[cpuIndex].LoadContext(nextPCB.registers);
             }
 

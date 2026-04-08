@@ -73,7 +73,7 @@
             var child = GetPCB(parent.FirstChildPID);
             while (child != null)
             {
-                child.ParentPID = PCB.Null;
+                child.ParentPID = PCB.NullPID;
                 child = GetPCB(child.NextSiblingPID);
             }
         }

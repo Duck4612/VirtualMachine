@@ -32,21 +32,22 @@
 
         public IKernelResult HandleTrap(PCB PCB, int cpuIndex, INTRPT interrupt)
         {
-            kernel.Log(LogCatalog.TrapInvoked(cpuIndex, PCB, interrupt));
+            var PID = PCB.PID;
+            kernel.Log(LogCatalog.TrapInvoked(cpuIndex, PID, interrupt));
             switch (interrupt)
             {
                 case INTRPT.Halt:
-                    kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Terminated));
+                    kernel.Request(new ProcessRequest.SetStatus(PID: PID, Status: ProgramStatus.Terminated));
                     break;
                 case INTRPT.Fork:
-                    kernel.Request(new ProcessRequest.Fork(PCB, cpuIndex));
+                    kernel.Request(new ProcessRequest.Fork(PID, cpuIndex));
                     break;
                 case INTRPT.Wait:
-                    kernel.Request(new ProcessRequest.Wait(PCB: PCB, CpuIndex: cpuIndex));
+                    kernel.Request(new ProcessRequest.Wait(PID: PID, CpuIndex: cpuIndex));
                     break;
                 case INTRPT.Exit:
                     PCB.ExitCode = PCB.registers.Z;
-                    kernel.Request(new ProcessRequest.Exit(PCB: PCB));
+                    kernel.Request(new ProcessRequest.Exit(PID: PID));
                     kernel.Log(LogCatalog.Exit(PCB, PCB.ExitCode));
                     break;
                 case INTRPT.SemInit or INTRPT.SemWait or INTRPT.SemSignal or INTRPT.MutexInit or INTRPT.MutexLock or INTRPT.MutexUnlock:
@@ -80,7 +81,7 @@
                     break;
                 case INTRPT.QueueLevelOutput:
                     Output($"PID {PCB.PID} current queue level: {PCB.QueueLevel}");
-                    kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
+                    kernel.Request(new ProcessRequest.SetStatus(PID: PCB.PID, Status: ProgramStatus.Ready));
                     break;
                 case INTRPT.Sleep:
                     PCB.WakeupTime = PCB.registers.R0 + kernel.TickCount();
@@ -173,7 +174,7 @@
             if (random > R4)
             {
                 //Output($"Process {PCB.PID} rolled {random} (expected ratio of {R4}:{R5}) | IO Instruction #{++PCB.registers.R2,-5} | CPU Instruction #{PCB.registers.R1,-5} | Instructions Remaining #{PCB.registers.R3,-5}");
-                kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
+                kernel.Request(new ProcessRequest.SetStatus(PID: PCB.PID, Status: ProgramStatus.Ready));
             }
         }
 

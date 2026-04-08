@@ -9,7 +9,7 @@
         }
         public SchedulingDecision Schedule(Func<int, PCB> getNextReady, SchedulingDecision lastDecision)
         {
-            var selection = (lastDecision.PCB.status == ProgramStatus.Running) ? lastDecision.PCB : getNextReady(0);
+            var selection = (lastDecision.PCB.Status == ProgramStatus.Running) ? lastDecision.PCB : getNextReady(0);
             return new SchedulingDecision(PCB: selection);
         }
     }

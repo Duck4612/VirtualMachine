@@ -195,7 +195,7 @@
 
         private ExecutionResult CMP()
         {
-            var register = (int)Reg.Z;
+            var register = Reg.Z;
             var r2 = cpu.GetRegister(Read(PC(1)));
             var r3 = cpu.GetRegister(Read(PC(2)));
             var value = r2 - r3;
@@ -205,7 +205,7 @@
 
         private ExecutionResult AND()
         {
-            var register = (int)Reg.Z;
+            var register = Reg.Z;
             var r2 = cpu.GetRegister(Read(PC(1)));
             var r3 = cpu.GetRegister(Read(PC(2)));
             var value = r2 & r3;
@@ -215,7 +215,7 @@
 
         private ExecutionResult ORR()
         {
-            var register = (int)Reg.Z;
+            var register = Reg.Z;
             var r2 = cpu.GetRegister(Read(PC(1)));
             var r3 = cpu.GetRegister(Read(PC(2)));
             var value = r2 | r3;
@@ -225,7 +225,7 @@
 
         private ExecutionResult EOR()
         {
-            var register = (int)Reg.Z;
+            var register = Reg.Z;
             var r2 = cpu.GetRegister(Read(PC(1)));
             var r3 = cpu.GetRegister(Read(PC(2)));
             var value = r2 ^ r3;

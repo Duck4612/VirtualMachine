@@ -88,15 +88,15 @@ namespace VM
 
         public void LoadJobQueue()
         {
-            var nextPCB = GetNextJob();
-            while (nextPCB != PCB.Null)
+            var nextPID = GetNextJob();
+            while (nextPID != PCB.Null)
             {
-                LoadPCB(nextPCB);
-                nextPCB = GetNextJob();
+                LoadProcess(nextPID);
+                nextPID = GetNextJob();
             }
         }
 
-        private PCB GetNextJob()
+        private int GetNextJob()
         {
             return kernel.Request(new ProcessRequest.GetNextJob()).Data;
         }
@@ -106,13 +106,18 @@ namespace VM
             kernel.Request(new MemoryRequest.Write(Address: address, Value: value));
         }
 
-        private void LoadPCB(PCB PCB)
+        private void LoadProcess(int PID)
         {
-            if (PCB == PCB.Null)
+            var pathRequestResult = kernel.Request(new ProcessRequest.GetPath(PID));
+            var pcbRequestResult = kernel.Request(new ProcessRequest.GetPCB(PID));
+            if (!pathRequestResult.Success || !pcbRequestResult.Success)
                 return;
-            Loader.LoadPCB(PCB, Write);
+            var resolvedPath = VMPaths.ResolveProgramPath(pathRequestResult.Data);
+            var PCB = pcbRequestResult.Data;
+
+            Loader.LoadProgram(resolvedPath, PCB.registers.BR, PCB.registers.SL, Write);
             kernel.Request(new DiagnosticsRequest.MemoryDump(PCB: PCB));
-            kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
+            kernel.Request(new ProcessRequest.SetStatus(PID: PCB.PID, Status: ProgramStatus.Ready));
         }
 
 

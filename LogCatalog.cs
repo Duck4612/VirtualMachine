@@ -65,8 +65,13 @@ namespace VM
             return Log(message, level, flag);
         }
 
-        public static LogInfo ProcessesWakingUp(List<int> PIDs, int tickCount, IWaitable waitable)
+        public static LogInfo ProcessesWakingUp(List<PCB> PCBs, int tickCount, IWaitable waitable)
         {
+            var PIDs = new List<int>();
+            foreach (var pcb in PCBs)
+            {
+                PIDs.Add(pcb.PID);
+            }
             string message = "";
             if (PIDs.Count > 0)
             {

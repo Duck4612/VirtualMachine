@@ -8,11 +8,24 @@ namespace VM
         private readonly MainMemory memory;
         private readonly int lowerMemoryBounds;
         private readonly int upperMemoryBounds;
-        private readonly Dictionary<int, MemoryRegion> ProcessMemoryMap;
+        private readonly Dictionary<int, MemoryRegion> ProcessMemoryMap = [];
+        private readonly Dictionary<int, MemoryRegion> PCBMemoryMap = [];
         private readonly Dictionary<string, SharedMemoryRegion> sharedSegments = [];
         private readonly Dictionary<int, List<SharedMemoryRegion>> processRegions = [];
         private readonly HashSet<SharedMemoryRegion> unlinkedRegions = [];
         private readonly Dictionary<MemorySection, (int start, int end)> protectedSections;
+
+        private (int start, int end, IEnumerable<MemoryRegion> regions) GetSectionInfo(MemorySection section)
+        {
+            return section switch
+            {
+                MemorySection.General => (lowerMemoryBounds, upperMemoryBounds, ProcessMemoryMap.Values),
+                MemorySection.Fork => (protectedSections[section].start, protectedSections[section].end, ProcessMemoryMap.Values),
+                MemorySection.SharedMemory => (protectedSections[section].start, protectedSections[section].end, sharedSegments.Values),
+                MemorySection.PCB => (protectedSections[section].start, protectedSections[section].end, PCBMemoryMap.Values),
+                _ => throw new NotSupportedException()
+            };
+        }
 
         private void WriteToMemory(int address, byte value) => memory.Write(address, value);
         private void WriteIntToMemory(int address, int value)
@@ -42,7 +55,6 @@ namespace VM
             this.memory = memory;
             lowerMemoryBounds = 0;
             upperMemoryBounds = memory.MemorySize - 1;
-            ProcessMemoryMap = [];
             protectedSections = new()
             {
                 { MemorySection.Fork, (5000, 6999) },
@@ -58,37 +70,24 @@ namespace VM
             {
                 case Read r:
                 {
-                    var region = GetRegionForAddress(r.Address, r.RequestingPID);
-                    if (region == null)
-                        return KernelResult<byte>.Fail(0);
-
-                    if (!ValidRegionAccess(region, MemoryPermissions.Read, r.RequestingPID))
+                    if (!TryValidateAccess(r.Address, r.RequestingPID, MemoryPermissions.Read, out _))
                         return KernelResult<byte>.Fail(0);
 
                     return KernelResult<byte>.Ok(ReadFromMemory(r.Address));
                 }
                 case ReadString r:
                 {
-                    var region = GetRegionForAddress(r.Address, r.RequestingPID);
-                    if (region == null)
+                    if (!TryValidateAccess(r.Address, r.RequestingPID, MemoryPermissions.Read, out _))
                         return KernelResult<string>.Fail("");
 
-                    if (!ValidRegionAccess(region, MemoryPermissions.Read, r.RequestingPID))
-                        return KernelResult<string>.Fail("");
-
-                    var str = GetString(r.Address);
-                    return KernelResult<string>.Ok(str);
+                    return KernelResult<string>.Ok(GetString(r.Address));
                 }
                 case Write r:
                 {
-                    var region = GetRegionForAddress(r.Address, r.RequestingPID);
-                    if (region == null)
-                        return KernelResult.Fail();
+                    if (!TryValidateAccess(r.Address, r.RequestingPID, MemoryPermissions.Read, out _))
+                        return KernelResult<string>.Fail("");
 
-                    if (!ValidRegionAccess(region, MemoryPermissions.Write, r.RequestingPID))
-                        return KernelResult.Fail();
-
-                        WriteToMemory(r.Address, r.Value);
+                    WriteToMemory(r.Address, r.Value);
                     return KernelResult.Ok();
                 }
                 case AllocPCB r:
@@ -152,23 +151,31 @@ namespace VM
                     return KernelResult.Fail();
             }
         }
+        private bool TryValidateAccess(int address, int pid, MemoryPermissions perm, out MemoryRegion? region)
+        {
+            region = GetRegionForAddress(address, pid);
+            if (region == null)
+                return false;
 
-        private bool UnderBounds(int address) => address < lowerMemoryBounds;
-        private bool OverBounds(int address) => address > upperMemoryBounds;
+            return ValidRegionAccess(region, perm, pid);
+        }
+
+        private bool IsBelowBounds(int address) => address < lowerMemoryBounds;
+        private bool IsAboveBounds(int address) => address > upperMemoryBounds;
 
         private static bool RegionContainsAddress(MemoryRegion region, int address) => address >= region.LowerBound && address <= region.UpperBound;
 
         private PCBMemoryAccessor GrantPCBAccess(int PID)
         {
             var baseAddress = AllocateRegion(PCB.PCBSize, MemorySection.PCB, PID);
-            int read(int offset) => ReadIntFromMemory(baseAddress + offset);
-            void write(int offset, int value) => WriteIntToMemory(baseAddress + offset, value);
+            int read(int offset) => ReadIntFromMemory(baseAddress + (offset * PCB.bytesPerInt));
+            void write(int offset, int value) => WriteIntToMemory(baseAddress + (offset * PCB.bytesPerInt), value);
             return new PCBMemoryAccessor(read, write);
         }
 
         private MemoryRegion? GetRegionForAddress(int address, int pid = 0)
         {
-            if (UnderBounds(address) || OverBounds(address))
+            if (IsBelowBounds(address) || IsAboveBounds(address))
             {
                 kernel.LogError(new ErrorInfo(ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"Attempted access to invalid memory address [{address}]", pid));
                 return null;
@@ -252,38 +259,25 @@ namespace VM
                 return -1;
 
             kernel.Log(LogCatalog.AllocateMemory(region.LowerBound, region.UpperBound, sectionType, region.OwnerPid));
-            AddRegion(region);
+            switch (sectionType)
+            {
+                case MemorySection.General:
+                    AddRegion(region);
+                    break;
+                case MemorySection.Fork:
+                    AddRegion(region);
+                    break;
+                case MemorySection.PCB:
+                    PCBMemoryMap[regionOwnerPID] = region;
+                    break;
+            }   
 
             return region.LowerBound;
         }
 
         private MemoryRegion FindFreeRegion(int size, MemorySection sectionType = MemorySection.General)
         {
-            int newRegionStart = sectionType switch
-            {
-                MemorySection.General => lowerMemoryBounds,
-                MemorySection.Fork => protectedSections[sectionType].start,
-                MemorySection.SharedMemory => protectedSections[sectionType].start,
-                _ => throw new NotSupportedException()
-            };
-
-            int sectionUpperBound = sectionType switch
-            {
-                MemorySection.General => upperMemoryBounds,
-                MemorySection.Fork => protectedSections[sectionType].end,
-                MemorySection.SharedMemory => protectedSections[sectionType].end,
-                _ => throw new NotSupportedException()
-            };
-
-            var regionList = sectionType switch
-            {
-                MemorySection.General => ProcessMemoryMap.Values.OrderBy(r => r.LowerBound),
-                MemorySection.Fork => ProcessMemoryMap.Values.OrderBy(r => r.LowerBound),
-                MemorySection.SharedMemory => sharedSegments.Values.OrderBy(r => r.LowerBound),
-                _ => throw new NotSupportedException()
-            };
-
-
+            var (newRegionStart, sectionUpperBound, regionList) = GetSectionInfo(sectionType);
             foreach (var region in regionList)
             {
                 var newRegion = new MemoryRegion(newRegionStart, newRegionStart + size);
@@ -313,7 +307,7 @@ namespace VM
 
         public void CopyMemory(MemoryRegion from, int to)
         {
-            for (int i = 0; i <= from.Size; i++)
+            for (int i = 0; i < from.Size; i++)
             {
                 byte value = ReadFromMemory(from.LowerBound + i);
                 WriteToMemory(to + i, value);

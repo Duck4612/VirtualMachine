@@ -47,33 +47,55 @@
         {
             switch (request)
             {
+                case ProcessRequest.GetPCB r:
+                {
+                    var pcb = processTable.TryGetValue(r.PID, out var foundPCB) ? foundPCB : null;
+                    return pcb != null ? KernelResult<PCB>.Ok(data: pcb) : KernelResult<PCB>.Fail(data: PCB.Null);
+                }
+                case ProcessRequest.GetPath r:
+                {
+                    var path = pathTable.TryGetValue(r.PID, out var foundPCB) ? foundPCB : null;
+                    return path != null ? KernelResult<string>.Ok(data: path) : KernelResult<string>.Fail(data: "");
+                }
                 case ProcessRequest.Fork r:
                 {
-                    int pid = Fork(r.PCB);
-                    r.PCB.registers.Z = pid;
+                    var PCB = processTable.TryGetValue(r.PID, out var foundPCB) ? foundPCB : null;
+                    if (PCB == null)
+                        return KernelResult<int>.Fail(data: PCB.Null.PID);
+                    int pid = Fork(PCB);
+                    PCB.registers.Z = pid;
 
                     return  pid >= 0 ? KernelResult<int>.Ok(data: pid) : KernelResult<int>.Fail(data: pid);
                 }
                 case ProcessRequest.Exit r:
                 {
-                    forkWaitable.Exit(r.PCB);
+                    var PCB = processTable.TryGetValue(r.PID, out var foundPCB) ? foundPCB : null;
+                    if (PCB == null)
+                        return KernelResult.Fail();
+                    forkWaitable.Exit(PCB);
                     return KernelResult.Ok();
                 }
                 case ProcessRequest.Wait r:
                 {
-                    kernel.Request(new IORequest.Wait(PCB: r.PCB, Waitable: forkWaitable));
+                    var PCB = processTable.TryGetValue(r.PID, out var foundPCB) ? foundPCB : null;
+                    if (PCB == null)
+                        return KernelResult.Fail();
+                    kernel.Request(new IORequest.Wait(PCB: PCB, Waitable: forkWaitable));
                     return KernelResult.Ok();
                 }
                 case ProcessRequest.Terminate r:
                 {
-                    SetStatus(r.PCB, ProgramStatus.Terminated);
+                    var PCB = processTable.TryGetValue(r.PID, out var foundPCB) ? foundPCB : null;
+                    if (PCB == null)
+                        return KernelResult.Fail();
+                    SetStatus(PCB, ProgramStatus.Terminated);
                     return KernelResult.Ok();
                 }
                 case ProcessRequest.RegisterPCB r:
                 {
                     var PID = RegisterPCB(r.LoadInfo);
                     if (PID == PCB.Null)
-                        return KernelResult<int>.Fail(data: PCB.Null);
+                        return KernelResult<int>.Fail(data: PCB.NullPID);
                     return KernelResult<int>.Ok(PID);
                 }
                 case ProcessRequest.GetNextJob r:
@@ -84,13 +106,19 @@
                 case ProcessRequest.GetNextReady r:
                 {
                     if (r.QueueLevel < 0 || r.QueueLevel >= readyQueues.Length)
-                        return KernelResult<int>.Fail(data: PCB.Null);
+                        return KernelResult<PCB>.Fail(data: PCB.Null);
                     var nextPID = GetNextReady(r.QueueLevel);
-                    return KernelResult<int>.Ok(nextPID);
+                    if (nextPID == PCB.Null)
+                        return KernelResult<PCB>.Fail(data: PCB.Null);
+                    var nextPCB = processTable[nextPID];
+                    return KernelResult<PCB>.Ok(nextPCB);
                 }
                 case ProcessRequest.SetStatus r:
                 {
-                    SetStatus(r.PCB, r.Status);
+                    var PCB = processTable.TryGetValue(r.PID, out var foundPCB) ? foundPCB : null;
+                    if (PCB == null)
+                        return KernelResult.Fail();
+                    SetStatus(PCB, r.Status);
                     return KernelResult.Ok();
                 }
                 case ProcessRequest.QueueDump:
@@ -124,7 +152,7 @@
         private int PopFromQueue(ProcessQueue queue)
         {
             if (queue.Peek() == PCB.Null)
-                return PCB.Null;
+                return PCB.NullPID;
 
             kernel.Log(LogCatalog.QueueDump(queue));
             var nextFromQueue = queue.Pop();
@@ -142,15 +170,15 @@
             var PID = AssignPID;
             var pcbResult = kernel.Request(new MemoryRequest.AllocPCB(PID: PID));
             if (!pcbResult.Success)
-                return PCB.Null;
+                return PCB.NullPID;
             
-            var processResult = processTable.TryGetValue(parentPID, out var parent) 
-                ? kernel.Request(new MemoryRequest.Alloc(Size: processSize, PID: PID)) 
-                : kernel.Request(new MemoryRequest.AllocFork(Size: parent.Size, PID: PID, ParentPID: parentPID));
+            var processResult = processTable.TryGetValue(parentPID, out var parent) //parentPID is the requesting parent, -1 if pcb creation is not from a parent process
+                ? kernel.Request(new MemoryRequest.AllocFork(Size: parent.Size, PID: PID, ParentPID: parentPID))
+                : kernel.Request(new MemoryRequest.Alloc(Size: processSize, PID: PID));
             if (!processResult.Success)
             {
                 //dealloc pcb memory if process memory allocation fails to avoid leaks
-                return PCB.Null;
+                return PCB.NullPID;
             }
 
             processTable[PID] = new PCB(pcbResult.Data);
@@ -165,11 +193,12 @@
         {
             var PID = RequestPCBMemory(loadInfo.BSize - 1);
             if (PID == PCB.Null)
-                return PCB.Null;
+                return PCB.NullPID;
 
             var newPCB = processTable[PID];
 
             pathTable[PID] = Path.GetFileName(loadInfo.FilePath);
+            
             var stackBase = loadInfo.BSize - 1;
             newPCB.registers.SP = stackBase;
             newPCB.registers.FP = stackBase;
@@ -177,7 +206,6 @@
             newPCB.registers.SB = stackBase;
             newPCB.registers.PC = loadInfo.PC;
             newPCB.registers.IR = loadInfo.PC;
-
             SetStatus(newPCB, ProgramStatus.New);
 
             return newPCB.PID;
@@ -185,13 +213,16 @@
 
         public int Fork(PCB parent)
         {
-            var PID = RequestPCBMemory(parent.Size);
+            var PID = RequestPCBMemory(parent.Size, parent.PID);
             if (PID == PCB.Null)
-                return PCB.Null;
+                return PCB.NullPID;
 
             var child = processTable[PID];
             pathTable[PID] = pathTable[parent.PID];
 
+            
+            parent.registers.CopyTo(child.registers);
+            parent.registers.Z = child.PID;
             child.registers.Z = 0;
 
             forkWaitable.AddToParentChildList(child);
@@ -205,13 +236,15 @@
 
         public void ReapProcesses()
         {
-            var toReap = processTable[terminatingQueue.Pop()];
+            var terminatingPID = terminatingQueue.Pop();
+            PCB toReap;
 
-            while (toReap.PID != PCB.Null)
+            while (terminatingPID != PCB.NullPID)
             {
+                toReap = processTable[terminatingPID];
                 kernel.Log(LogCatalog.Reaping(toReap.PID));
                 ReapProcess(toReap);
-                toReap = processTable[terminatingQueue.Pop()];
+                terminatingPID = terminatingQueue.Pop();
             }
         }
 
@@ -331,7 +364,7 @@
             SetStatus(PCB, ProgramStatus.Ready);
         }
 
-        //====================== TICK INFO ======================
+        //====================== Diagnostics INFO ======================
 
         public TickInfo RecordTickInfo(int tickCount, PCB[] runningThisTick)
         {

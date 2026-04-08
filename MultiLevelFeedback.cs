@@ -27,12 +27,12 @@ namespace VM
 
         public SchedulingDecision Schedule(Func<int, PCB> getNextJob, SchedulingDecision lastDecision)
         {
-            if (lastDecision.TimeUntilPremption == -1 && lastDecision.PCB.status == ProgramStatus.Running)
+            if (lastDecision.TimeUntilPremption == -1 && lastDecision.PCB.Status == ProgramStatus.Running)
             {
                 return new SchedulingDecision(PCB: lastDecision.PCB, timeUntilPremption: -1);
             }
 
-            if (lastDecision.PCB.status == ProgramStatus.Running && lastDecision.TimeUntilPremption > 0)
+            if (lastDecision.PCB.Status == ProgramStatus.Running && lastDecision.TimeUntilPremption > 0)
             {
                 return new SchedulingDecision(PCB: lastDecision.PCB, timeUntilPremption: lastDecision.TimeUntilPremption - 1);
             }

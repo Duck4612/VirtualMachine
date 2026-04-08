@@ -5,7 +5,7 @@
         public VirtualMachine()
         {
             Memory = new MainMemory();
-            Cpu = new CPU[1];
+            Cpu = new CPU[2];
             SystemClock = new SystemClock();
             for (int i = 0; i < Cpu.Length; i++)
             {

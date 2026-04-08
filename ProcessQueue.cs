@@ -5,8 +5,8 @@ namespace VM
     public class ProcessQueue
     {
         public string Name { get; }
-        public int Head { get; set; } = PCB.Null;
-        public int Tail { get; set; } = PCB.Null;
+        public int Head { get; set; } = PCB.NullPID;
+        public int Tail { get; set; } = PCB.NullPID;
         public int Count { get; set; } = 0;
 
         private readonly Func<int, int> getNext;
@@ -22,7 +22,7 @@ namespace VM
         public int Pop()
         {
             if (Head == PCB.Null)
-                return PCB.Null; // Queue is empty
+                return PCB.NullPID; // Queue is empty
             var popped = Head;
             Remove(popped);
             return popped;
@@ -38,11 +38,11 @@ namespace VM
             var sb = new StringBuilder($"{Name}Queue: ");
 
             var current = Head;
-            sb.Append(current != PCB.Null ? current.PID : "NULL");
+            sb.Append(current != PCB.Null ? current : "NULL");
             while (current != PCB.Null)
             {
-                sb.Append(" -> ").Append(current.QueuePointer.PID);
-                current = current.QueuePointer;
+                current = getNext(current);
+                sb.Append(" -> ").Append(current);
             }
             return sb.ToString();
         }
@@ -50,51 +50,49 @@ namespace VM
         public void Push(int PID)
         {
 
-            if (PCB == PCB.Null)
+            if (PID == PCB.Null)
                 return; // Don't add null PCB to the queue
             if (Tail == PCB.Null)
             {
-                Head = Tail = PCB;
+                Head = Tail = PID;
             }
             else
             {
-                Tail.QueuePointer = PCB;
-                Tail = PCB;
+                setNext(Tail,PID);
+                Tail = PID;
             }
 
-            Tail.QueuePointer = PCB.Null;
+            setNext(Tail,PCB.NullPID);
         }
 
         public void Remove(int PID)
         {
 
-            if (PCB == PCB.Null)
+            if (PID == PCB.Null)
                 return;
 
             if (Head == PCB.Null)
                 return; // Queue is empty
-            if (Head == PCB)
+            if (Head == PID)
             {
-                Head = Head.QueuePointer;
-                PCB.QueuePointer = PCB.Null; // Clear the pointer of the removed PCB
+                Head = getNext(Head);
+                setNext(PID,PCB.NullPID); // Clear the pointer of the removed PCB
                 if (Head == PCB.Null)
-                    Tail = PCB.Null; // Queue is now empty
-                PCB.QueuePointer = PCB.Null;
+                    Tail = PCB.NullPID; // Queue is now empty
                 return;
             }
-            var currentPCB = Head;
-            while (currentPCB != PCB.Null)
+            var current = Head;
+            while (current != PCB.Null)
             {
-                if (currentPCB.QueuePointer == PCB)
+                if (getNext(current) == PID)
                 {
-                    currentPCB.QueuePointer = PCB.QueuePointer;
-                    PCB.QueuePointer = PCB.Null; // Clear the pointer of the removed PCB
-                    if (Tail == PCB)
-                        Tail = currentPCB; // Update tail if needed
-                    PCB.QueuePointer = PCB.Null;
+                    setNext(current, getNext(PID));
+                    setNext(PID,PCB.NullPID); // Clear the pointer of the removed PCB
+                    if (Tail == PID)
+                        Tail = current; // Update tail if needed
                     return;
                 }
-                currentPCB = currentPCB.QueuePointer;
+                current = getNext(current);
             }
         }
     }

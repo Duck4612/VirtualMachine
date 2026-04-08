@@ -406,7 +406,7 @@ namespace VM
         public void MemoryDump(PCB PCB) => Log(new LogInfo(MemoryDumpBlock(PCB), VerboseLevel.Detailed, VerboseFlags.Memory));
         private string MemoryDumpBlock(PCB PCB)
         {
-            var title = PCB == PCB.Null ? "Memory Dump PID: 0" : $"Memory Dump PID: {PCB.PID} ({PCB.path})";
+            var title = PCB == PCB.Null ? "Memory Dump PID: 0" : $"Memory Dump PID: {PCB.PID}";
             var body = MemoryDumpBody(PCB);
             var message = FormatBlockMessage(title, body, bufferChar: '-');
             return message;
@@ -443,7 +443,7 @@ namespace VM
         public void ErrorDump(PCB PCB) => Log(new LogInfo(ErrorDumpBlock(PCB), VerboseLevel.Info, VerboseFlags.Error));
         private string ErrorDumpBlock(PCB PCB)
         {
-            var title = PCB == PCB.Null ? "ERROR DUMP" : $"ERROR DUMP PID: {PCB.PID} ({PCB.path})";
+            var title = PCB == PCB.Null ? "ERROR DUMP" : $"ERROR DUMP PID: {PCB.PID}";
             var body = ErrorDumpBody(PCB);
             var message = FormatBlockMessage(title, body, bufferChar: '=');
             return message;

@@ -4,12 +4,20 @@ namespace VM
 {
     public class Registers
     {
-        public static readonly int Length = Enum.GetValues(typeof(Reg)).Length;
+        public static readonly int Length = Enum.GetValues(typeof(Reg)).Length - 1;
         private readonly string[] RegisterNames = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC", "BR", "IR" };
         private readonly RegisterAccess mem;
         public Registers(RegisterAccess mem)
         {
             this.mem = mem;
+        }
+
+        public void CopyTo(Registers destination)
+        {
+            for (int i = 0; i < Length; i++)
+            {
+                destination[(Reg)i] = this[(Reg)i];
+            }
         }
 
         public override string ToString()

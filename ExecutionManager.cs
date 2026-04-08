@@ -25,7 +25,7 @@
             {
                 kernel.EnterKernelMode(PCB, cpuIndex);
                 kernel.LogError(new ErrorInfo(ErrorCode: (ErrorCode)result.Error, Timestamp: kernel.TickCount(), Message: result.Message, PID: PCB.PID));
-                kernel.Request(new ProcessRequest.Terminate(PCB: PCB));
+                kernel.Request(new ProcessRequest.Terminate(PID: PCB.PID));
             }
         }
     }

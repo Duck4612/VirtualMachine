@@ -59,7 +59,7 @@
         public void Wait(PCB PCB, IWaitable waitingOn)
         {
             waitingOn.Add(PCB);
-            kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Waiting));
+            kernel.Request(new ProcessRequest.SetStatus(PID: PCB.PID, Status: ProgramStatus.Waiting));
         }
 
         public void PollWaiting(IWaitable waitable, int tickCount)
@@ -71,7 +71,7 @@
             }
             foreach (var PCB in pollResult)
             {
-                kernel.Request(new ProcessRequest.SetStatus(PCB: PCB, Status: ProgramStatus.Ready));
+                kernel.Request(new ProcessRequest.SetStatus(PID: PCB.PID, Status: ProgramStatus.Ready));
             }
         }
 
