@@ -2,7 +2,6 @@
 {
     public abstract record DiagnosticsRequest : IKernelRequest
     {
-        public int RequestingPID { get; init; } = 0;
         public record Log(LogInfo LogInfo) : DiagnosticsRequest;
         public record LogError(ErrorInfo ErrorInfo) : DiagnosticsRequest;
         public record MemoryDump(PCB PCB) : DiagnosticsRequest;

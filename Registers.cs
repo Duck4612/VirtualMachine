@@ -5,7 +5,7 @@ namespace VM
     public class Registers
     {
         public static readonly int Length = Enum.GetValues(typeof(Reg)).Length - 1;
-        private readonly string[] RegisterNames = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC", "BR", "IR" };
+        private readonly string[] RegisterNames = { "R0", "R1", "R2", "R3", "R4", "R5", "SP", "FP", "SL", "Z", "SB", "PC", "IR" };
         private readonly RegisterAccess mem;
         public Registers(RegisterAccess mem)
         {
@@ -49,7 +49,6 @@ namespace VM
         public int Z { get => mem.Read((int)Reg.Z); set => mem.Write((int)Reg.Z, value); }
         public int SB { get => mem.Read((int)Reg.SB); set => mem.Write((int)Reg.SB, value); }
         public int PC { get => mem.Read((int)Reg.PC); set => mem.Write((int)Reg.PC, value); }
-        public int BR { get => mem.Read((int)Reg.BR); set => mem.Write((int)Reg.BR, value); }
         public int IR { get => mem.Read((int)Reg.IR); set => mem.Write((int)Reg.IR, value); }
     }
 }

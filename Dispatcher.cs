@@ -24,7 +24,10 @@
         public void EnterUserMode(PCB PCB, int i)
         {
             if (PCB != PCB.Null)
+            {
+                cpu[i].SetCurrentProcess(PCB.PID);
                 cpu[i].LoadContext(PCB.registers);
+            }
             cpu[i].EnterUserMode();
         }
 
@@ -42,6 +45,7 @@
             {
                 if (nextPCB.Status != ProgramStatus.Running)
                     kernel.Request(new ProcessRequest.SetStatus(PID: nextPCB.PID, Status: ProgramStatus.Running));
+                cpu[cpuIndex].SetCurrentProcess(nextPCB.PID);
                 cpu[cpuIndex].LoadContext(nextPCB.registers);
             }
 

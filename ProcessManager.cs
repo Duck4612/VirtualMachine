@@ -22,8 +22,24 @@
             forkWaitable = new ForkHandler(terminate, zombify, getPCB);
             kernel.Request(new IORequest.ConnectWaitable(forkWaitable));
 
-            int getNextInQueue(int PID) => processTable[PID].QueuePointer;
-            void setNextInQueue(int PID, int next) => processTable[PID].QueuePointer = next;
+            int getNextInQueue(int PID)            
+            {
+                if (PID == PCB.NullPID)
+                    return -1;
+                if (!processTable.TryGetValue(PID, out var pcb))
+                    return -1;
+                return pcb.QueuePointer;
+            }
+
+            void setNextInQueue(int PID, int next) 
+            {
+                if (PID == PCB.NullPID)
+                    return;
+                if (!processTable.TryGetValue(PID, out var pcb))
+                    return;
+                pcb.QueuePointer = next;
+            }
+
             jobQueue = new ProcessQueue("Job", getNextInQueue, setNextInQueue);
             readyQueues = [new("First Ready", getNextInQueue, setNextInQueue), new("Second Ready", getNextInQueue, setNextInQueue), new("FCFS Ready", getNextInQueue, setNextInQueue)];
             terminatingQueue = new ProcessQueue("Terminating", getNextInQueue, setNextInQueue);
@@ -42,6 +58,14 @@
 
         private int PIDCounter = 1;
         private int AssignPID => PIDCounter++;
+
+        public void Halt()
+        {
+            foreach (var PCB in processTable.Values)
+            {
+                SetStatus(PCB, ProgramStatus.Terminated);
+            }
+        }
 
         public IKernelResult HandleRequest(IKernelRequest request)
         {
@@ -173,7 +197,7 @@
                 return PCB.NullPID;
             
             var processResult = processTable.TryGetValue(parentPID, out var parent) //parentPID is the requesting parent, -1 if pcb creation is not from a parent process
-                ? kernel.Request(new MemoryRequest.AllocFork(Size: parent.Size, PID: PID, ParentPID: parentPID))
+                ? kernel.Request(new MemoryRequest.AllocFork(PID: PID, ParentPID: parentPID))
                 : kernel.Request(new MemoryRequest.Alloc(Size: processSize, PID: PID));
             if (!processResult.Success)
             {
@@ -181,11 +205,9 @@
                 return PCB.NullPID;
             }
 
-            processTable[PID] = new PCB(pcbResult.Data);
+            processTable[PID] = new PCB(pcbResult.Data!);
             var pcb = processTable[PID];
-            pcb.InitializeNew(PID);
-            pcb.ParentPID = parentPID;
-            pcb.registers.BR = processResult.Data;  //base of process memory
+            pcb.InitializeNew(PID, parentPID);
             return PID;
         }
 

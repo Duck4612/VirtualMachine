@@ -33,13 +33,13 @@
             registers = new Registers(regAccess);
         }
 
-        public void InitializeNew(int pid)
+        public void InitializeNew(int pid, int parentPid)
         {
             PID = pid;
             Status = ProgramStatus.New;
 
             QueuePointer = -1;
-            ParentPID = -1;
+            ParentPID = parentPid;
             FirstChildPID = -1;
             NextSiblingPID = -1;
 
@@ -47,6 +47,12 @@
             QueueLevel = 0;
             TimeSlicesUsed = 0;
             PreemptedTimeSlices = 0;
+
+            var registersToSet = Enum.GetValues(typeof(Reg)).Cast<Reg>();
+            foreach (var reg in registersToSet)
+            {
+                registers[reg] = 0;
+            }
 
             ArrivalTime = -1;
             StartTime = -1;
@@ -58,12 +64,6 @@
             LastReadyTime = -1;
             LastStartRunTime = -1;
             WakeupTime = -1;
-
-            var registersToSet = Enum.GetValues(typeof(Reg)).Cast<Reg>();
-            foreach (var reg in registersToSet)
-            {
-                registers[reg] = 0;
-            }
         }
 
         public Registers registers;
@@ -87,7 +87,7 @@
         public int WakeupTime { get => mem.Read((int)PCBOffset.WakeupTime); set => mem.Write((int)PCBOffset.WakeupTime, value); } //= -1;
 
 
-        public int Size => registers[Reg.SB] + registers[Reg.BR] - 1;
+        public int Size => registers[Reg.SB] - 1;
 
         public override string ToString()
         {

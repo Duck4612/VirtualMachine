@@ -2,7 +2,6 @@
 {
     public abstract record ProcessRequest : IKernelRequest
     {
-        public int RequestingPID { get; init; } = 0;
         public record Fork(int PID, int CpuIndex) : ProcessRequest, IKernelRequest<int>;
         public record Exit(int PID) : ProcessRequest;
         public record Wait(int PID, int CpuIndex) : ProcessRequest;

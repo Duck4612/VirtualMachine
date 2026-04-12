@@ -222,6 +222,7 @@ namespace VM
         }
         private string QueueLevelBody()
         {
+            return "";
             var sb = new StringBuilder();
 
             var queueLevelDicts = tickInfo.Select(info => info.QueueLevels);
@@ -411,32 +412,54 @@ namespace VM
             var message = FormatBlockMessage(title, body, bufferChar: '-');
             return message;
         }
-
-        private string MemoryDumpBody(PCB PCB)
+        private string MemoryDumpBody(PCB pcb)
         {
+            if (pcb == PCB.Null)
+                return "No memory.";
+
             var sb = new StringBuilder();
-            int lowerPhyscial = PCB.registers.BR;
-            int instrPhysical = PCB.registers.BR + PCB.registers.IR;
-            int upperPhysical = PCB.registers.BR + PCB.registers.SL - 1;
-            sb.Append(DumpMemoryRange(lowerPhyscial, instrPhysical - 1, 4));
-            sb.Append(DumpMemoryRange(instrPhysical, upperPhysical));
+
+            int pid = pcb.PID;
+            int size = pcb.registers.SL;
+            int pc = pcb.registers.IR;
+
+            sb.AppendLine($"PID {pid} | Size: {size} bytes | PC: {pc}");
+
+            // -------- DATA SECTION (before PC) --------
+            if (pc > 0)
+            {
+                sb.AppendLine("\n--- Data Section ---");
+                sb.Append(DumpVirtualRange(pid, 0, pc - 1, bytesPerLine: 4));
+            }
+
+            // -------- INSTRUCTION SECTION --------
+            if (pc < size)
+            {
+                sb.AppendLine("\n--- Instruction Section ---");
+                sb.Append(DumpVirtualRange(pid, pc, size - 1, bytesPerLine: 6));
+            }
+
             return sb.ToString();
         }
-
-        public string DumpMemoryRange(int lower, int upper, int bytesPerLine = 6)
+        private string DumpVirtualRange(int pid, int startVA, int endVA, int bytesPerLine)
         {
             var sb = new StringBuilder();
-            for (int addr = lower; addr <= upper; addr += bytesPerLine)
+
+            for (int addr = startVA; addr <= endVA; addr += bytesPerLine)
             {
-                sb.Append($"    [{addr,5}] ");
-                for (int offset = 0; offset < bytesPerLine && addr + offset <= upper; offset++)
+                sb.Append($"    [VA {addr,4}] ");
+
+                for (int offset = 0; offset < bytesPerLine && addr + offset <= endVA; offset++)
                 {
-                    var result = kernel.Request(new MemoryRequest.Read(Address: addr + offset));
-                    byte value = result.Data;
+                    var result = kernel.Request(new MemoryRequest.Read(PID: pid, Address: addr + offset));
+
+                    byte value = result.Success ? result.Data : (byte)0xFF;
                     sb.Append($"{value,3} ");
                 }
+
                 sb.AppendLine();
             }
+
             return sb.ToString();
         }
 

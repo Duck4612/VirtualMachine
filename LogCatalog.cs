@@ -188,6 +188,14 @@ namespace VM
             return Log(message, level, flag);
         }
 
+        public static LogInfo InstructionExecution(INSTR Instr, int PC, int PID)
+        {
+            var message = $"PID {PID} | PC {PC} | Instr {Instr}";    //somehow wire to also get the instruction in the message?
+            var level = VerboseLevel.Trace;
+            var flag = VerboseFlags.CPU;
+            return Log(message, level, flag);
+        }
+
         public static LogInfo ContextSwitch(int cpuIndex, int from, int to)
         {
             var message = $"CPU {cpuIndex}: Context switch {from} → {to}";
@@ -324,6 +332,45 @@ namespace VM
             var level = VerboseLevel.Info;
             var flag = VerboseFlags.IPC;
             return Log(message, level, flag);
+        }
+
+        //======================== Paging / Frames ========================
+
+        public static LogInfo FrameAllocated(int pid, int frame)
+        {
+            var message = $"PID {pid}: Allocated frame {frame}";
+            return Log(message, VerboseLevel.Debug, VerboseFlags.Memory);
+        }
+
+        public static LogInfo FrameFreed(int pid, int frame)
+        {
+            var message = $"PID {pid}: Freed frame {frame}";
+            return Log(message, VerboseLevel.Debug, VerboseFlags.Memory);
+        }
+
+        public static LogInfo PageMapped(int pid, int page, int frame, bool shared = false)
+        {
+            var type = shared ? "SHARED" : "PRIVATE";
+            var message = $"PID {pid}: Mapped page {page} | frame {frame} ({type})";
+            return Log(message, VerboseLevel.Debug, VerboseFlags.Memory);
+        }
+
+        public static LogInfo PageUnmapped(int pid, int page, int frame)
+        {
+            var message = $"PID {pid}: Unmapped page {page} from frame {frame}";
+            return Log(message, VerboseLevel.Debug, VerboseFlags.Memory);
+        }
+
+        public static LogInfo AddressTranslated(int pid, int va, int pa)
+        {
+            var message = $"PID {pid}: VA {va} | PA {pa}";
+            return Log(message, VerboseLevel.Trace, VerboseFlags.Memory);
+        }
+
+        public static LogInfo PageCopied(int pid, int fromFrame, int toFrame)
+        {
+            var message = $"PID {pid}: Copied frame {fromFrame} | frame {toFrame}";
+            return Log(message, VerboseLevel.Debug, VerboseFlags.Memory);
         }
     }
 }

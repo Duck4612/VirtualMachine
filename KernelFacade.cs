@@ -2,7 +2,7 @@
 {
     public class KernelFacade(Kernel kernel)
     {
-        private Kernel kernel = kernel;
+        private readonly Kernel kernel = kernel;
 
         public void LS() => Kernel.LS();
         public void DebugDump() => kernel.Request(new DiagnosticsRequest.DebugDump());
@@ -19,5 +19,6 @@
         public void DisplayVerboseSettings() => kernel.Request(new DiagnosticsRequest.DisplayVerboseSettings());
         public void SubmitPrograms(List<(string path, int arrival)> programs) => kernel.Request(new LoaderRequest.SubmitPrograms(Programs: programs));
         public void ErrorDump() => kernel.Request(new DiagnosticsRequest.ErrorDump(PCB: PCB.Null));
+        public void Halt() => kernel.Halt();
     }
 }

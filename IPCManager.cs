@@ -19,7 +19,7 @@ public class IPCManager
             {
                 if (waitables.ContainsKey(r.Key))
                 {
-                    kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.UnavailableIPCKey, kernel.TickCount(), $"Key {r.Key} already in use", r.RequestingPID));
+                    kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.UnavailableIPCKey, kernel.TickCount(), $"Key {r.Key} already in use", r.PID));
                     return KernelResult.Fail();
                 }
                     
@@ -28,7 +28,7 @@ public class IPCManager
                 waitables[r.Key] = sem;
 
                 kernel.Request(new IORequest.ConnectWaitable(sem));
-                kernel.Log(LogCatalog.SemaphoreCreated(r.RequestingPID, r.InitialCount, r.Key));
+                kernel.Log(LogCatalog.SemaphoreCreated(r.PID, r.InitialCount, r.Key));
                 return KernelResult.Ok();
             }
 
@@ -54,7 +54,7 @@ public class IPCManager
                     return KernelResult.Fail();
 
                 var immediateAccquire = sem.Release();
-                kernel.Log(LogCatalog.SemaphoreSignal(r.RequestingPID, immediateAccquire, r.Key));
+                kernel.Log(LogCatalog.SemaphoreSignal(r.PID, immediateAccquire, r.Key));
                 return KernelResult.Ok();
             }
 
@@ -62,7 +62,7 @@ public class IPCManager
             {
                 if (waitables.ContainsKey(r.Key))
                 {
-                    kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.UnavailableIPCKey, kernel.TickCount(), $"Key {r.Key} already in use", r.RequestingPID));
+                    kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.UnavailableIPCKey, kernel.TickCount(), $"Key {r.Key} already in use", r.PID));
                     return KernelResult.Fail();
                 }
 
@@ -70,7 +70,7 @@ public class IPCManager
                 waitables[r.Key] = mutex;
 
                 kernel.Request(new IORequest.ConnectWaitable(mutex));
-                kernel.Log(LogCatalog.MutexCreated(r.RequestingPID, r.Key));
+                kernel.Log(LogCatalog.MutexCreated(r.PID, r.Key));
                 return KernelResult.Ok();
             }
 

@@ -101,9 +101,9 @@ namespace VM
             return kernel.Request(new ProcessRequest.GetNextJob()).Data;
         }
 
-        private void Write(int address, byte value)
+        private void Write(int pid, int address, byte value)
         {
-            kernel.Request(new MemoryRequest.Write(Address: address, Value: value));
+            kernel.Request(new MemoryRequest.Write(PID: pid, Address: address, Value: value));
         }
 
         private void LoadProcess(int PID)
@@ -114,8 +114,7 @@ namespace VM
                 return;
             var resolvedPath = VMPaths.ResolveProgramPath(pathRequestResult.Data);
             var PCB = pcbRequestResult.Data;
-
-            Loader.LoadProgram(resolvedPath, PCB.registers.BR, PCB.registers.SL, Write);
+            Loader.LoadProgram(resolvedPath, PCB.registers.SL, (address, value) => Write(PCB.PID,address,value));
             kernel.Request(new DiagnosticsRequest.MemoryDump(PCB: PCB));
             kernel.Request(new ProcessRequest.SetStatus(PID: PCB.PID, Status: ProgramStatus.Ready));
         }

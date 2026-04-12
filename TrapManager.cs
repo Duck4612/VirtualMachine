@@ -13,9 +13,9 @@
             return result;
         }
 
-        private bool TryReadStringArg(int address, out string value)
+        private bool TryReadStringArg(int PID, int address, out string value)
         {
-            var result = kernel.Request(new MemoryRequest.ReadString(address));
+            var result = kernel.Request(new MemoryRequest.ReadString(PID, address));
             if (!result.Success)
             {
                 value = string.Empty;
@@ -97,15 +97,15 @@
 
         private bool ProcessSyncObjectTrap(PCB PCB, INTRPT intrpt)
         {
-            if (!TryReadStringArg(IPCAddress(PCB), out var key))
+            if (!TryReadStringArg(PCB.PID, IPCAddress(PCB), out var key))
                 return false;
 
             IPCRequest request = intrpt switch
             {
-                INTRPT.SemInit => new IPCRequest.CreateSemaphore(Key: key, InitialCount: IPCValue(PCB)),
+                INTRPT.SemInit => new IPCRequest.CreateSemaphore(PID: PCB.PID, Key: key, InitialCount: IPCValue(PCB)),
                 INTRPT.SemWait => new IPCRequest.WaitSemaphore(PCB, key),
-                INTRPT.SemSignal => new IPCRequest.SignalSemaphore(key),
-                INTRPT.MutexInit => new IPCRequest.CreateMutex(key),
+                INTRPT.SemSignal => new IPCRequest.SignalSemaphore(PID: PCB.PID, key),
+                INTRPT.MutexInit => new IPCRequest.CreateMutex(PID: PCB.PID, key),
                 INTRPT.MutexLock => new IPCRequest.LockMutex(PCB, key),
                 INTRPT.MutexUnlock => new IPCRequest.UnlockMutex(PCB, key),
                 _ => throw new Exception("Invalid interrupt for ProcessSyncObjectTrap")
@@ -117,7 +117,7 @@
 
         private bool SharedMemoryTrap(PCB PCB, INTRPT intrpt)
         {
-            if (!TryReadStringArg(IPCAddress(PCB), out var key))
+            if (!TryReadStringArg(PCB.PID, IPCAddress(PCB), out var key))
                 return false;
 
             var address = IPCAddress(PCB);

@@ -1,20 +1,25 @@
 ﻿
 namespace VM
 {
-    public class SharedMemoryRegion(string key, MemoryRegion region) : MemoryRegion(region.LowerBound, region.UpperBound, region.OwnerPid)
+    public class SharedMemoryRegion(string key)
     {
         public string Key { get; } = key;
 
-        public HashSet<int> AttachedPIDs { get; } = [];
+        private HashSet<int> AttachedPIDs { get; } = [];
+
+        public List<int> Frames = [];
+        public int RefCount = 0;
 
         public void Attach(int pid)
         {
-            AttachedPIDs.Add(pid);
+            if (AttachedPIDs.Add(pid))
+                RefCount++;
         }
 
         public void Detach(int pid)
         {
-            AttachedPIDs.Remove(pid);
+            if (AttachedPIDs.Remove(pid))
+                RefCount--;
         }
     }
 }

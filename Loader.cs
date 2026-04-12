@@ -31,7 +31,7 @@ namespace VM
             }
         }
 
-        public static void LoadProgram(string path, int baseAddress, int size, Action<int, byte> writeMemory)
+        public static void LoadProgram(string path, int size, Action<int, byte> writeMemory)
         {
             path = VMPaths.ResolveProgramPath(path);
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read);
@@ -40,7 +40,7 @@ namespace VM
             fs.Seek(HeaderSize, SeekOrigin.Begin);
             for (int i = 0; i < size; i++)
             {
-                writeMemory(baseAddress + i, reader.ReadByte());
+                writeMemory(i, reader.ReadByte());
             }
         }
     }

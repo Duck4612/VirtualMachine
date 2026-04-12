@@ -1,6 +1,6 @@
 {
-  "InputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\shm.asm",
-  "OutputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\shm.osx",
-  "LoaderAddress": 0,
+  "InputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\NsumC2.asm",
+  "OutputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\NsumC2.osx",
+  "LoaderAddress": 1,
   "Verbose": 1
 }

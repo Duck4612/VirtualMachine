@@ -4,8 +4,5 @@
         INTRPT Interrupt,
         PCB PCB,
         int CpuIndex
-    ) : IKernelRequest
-    {
-        public int RequestingPID { get; init; } = 0;
-    }
+    ) : IKernelRequest;
 }

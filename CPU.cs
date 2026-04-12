@@ -6,23 +6,34 @@
         private const int instructionSize = 6;
         private readonly int[] _registers = new int[Registers.Length];
         private readonly Registers Registers;
+        private int currentPID;
+        private readonly Kernel kernel;
 
-        public CPU(MainMemory memory)
+
+        public CPU(Kernel kernel)
         {
-            int read(int address) => Read(address);
-            void write(int address, int value) => Write(address, value);
-            var regAccess = new RegisterAccess(read, write);
+            this.kernel = kernel;
+            byte readMem(int address)
+            {
+                var result = kernel.Request(new MemoryRequest.Read(currentPID, address));
+                return (byte)(result.Success ? result.Data : 0);
+            }
+
+            void writeMem(int address, byte value)
+            {
+                kernel.Request(new MemoryRequest.Write(currentPID, address, value));
+            }
+
+            var regAccess = new RegisterAccess(Read, Write);
             Registers = new Registers(regAccess);
 
-            interpreter = new Interpreter(this, 
-                pc => memory.Read(pc + Registers.BR), 
-                (pc, value) => memory.Write(pc + Registers.BR, value)
-            );
+            interpreter = new Interpreter(this, readMem, writeMem);
         }
 
         private int Read(int address) => _registers[address];
         private void Write(int address, int value) => _registers[address] = value;
 
+        public void LogInstruction(INSTR instr, int PC) => kernel.Log(LogCatalog.InstructionExecution(instr, PC, currentPID));
 
         public int ModeBit { get; set; } = 1; //1 = user mode, 0 = kernel mode
 
@@ -43,7 +54,10 @@
             IncrementPC(instructionSize);
             return result;
         }
-
+        public void SetCurrentProcess(int pid)
+        {
+            currentPID = pid;
+        }
         public void LoadContext(Registers newRegisters)
         {
             for (int i = 0; i < Registers.Length; i++)

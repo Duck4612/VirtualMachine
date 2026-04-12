@@ -91,6 +91,9 @@ namespace VM
                 case "reboot":
                     kernel.Reboot();
                     break;
+                case "halt":
+                    kernel.Halt();
+                    break;
                 case "quit":
                     Environment.Exit(0);
                     break;
@@ -391,7 +394,7 @@ namespace VM
                     Console.WriteLine(proc.StandardError.ReadToEnd());
             }
         }
-        private void Assembler(string[] command)
+        private async void Assembler(string[] command)
         {
             var args = "";
 
@@ -418,12 +421,15 @@ namespace VM
             };
 
             using var proc = Process.Start(psi);
-            proc!.WaitForExit();
+            string output = await proc!.StandardOutput.ReadToEndAsync();
+            string error = await proc.StandardError.ReadToEndAsync();
 
-            Console.WriteLine(proc.StandardOutput.ReadToEnd());
+            await proc.WaitForExitAsync();
+
+            Console.WriteLine(output);
 
             if (proc.ExitCode != 0)
-                Console.WriteLine(proc.StandardError.ReadToEnd());
+                Console.WriteLine(error);
         }
 
 
@@ -436,7 +442,6 @@ namespace VM
             }
             kernel.ErrorDump();
         }
-
     }
 }
 

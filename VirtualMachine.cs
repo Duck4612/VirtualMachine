@@ -5,14 +5,11 @@
         public VirtualMachine()
         {
             Memory = new MainMemory();
-            Cpu = new CPU[2];
+            Cpu = new CPU[1];
             SystemClock = new SystemClock();
-            for (int i = 0; i < Cpu.Length; i++)
-            {
-                Cpu[i] = new CPU(Memory);
-            }
+            MMU = new MMU();
 
-            Kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
+            Kernel = new Kernel(Memory, Cpu, MMU, SystemClock, Reboot);
             KernelFacade = new KernelFacade(Kernel);
             Shell = new VMShell(KernelFacade);
         }
@@ -23,6 +20,7 @@
         public Kernel Kernel { get; set; }
         public KernelFacade KernelFacade { get; set; }
         public IShell Shell { get; set; }
+        public MMU MMU;
 
         public void Initialize()
         {
@@ -34,6 +32,7 @@
 
         private void Reboot()
         {
+            SystemClock.Stop();
             Console.WriteLine("Rebooting...\n");
             SetupKernel();
             Initialize();
@@ -44,12 +43,9 @@
             Memory = new MainMemory();
             Cpu = new CPU[1];
             SystemClock = new SystemClock();
-            for (int i = 0; i < Cpu.Length; i++)
-            {
-                Cpu[i] = new CPU(Memory);
-            }
+            MMU = new MMU();
 
-            Kernel = new Kernel(Memory, Cpu, SystemClock, Reboot);
+            Kernel = new Kernel(Memory, Cpu, MMU, SystemClock, Reboot);
             KernelFacade = new KernelFacade(Kernel);
             Shell = new VMShell(KernelFacade);
         }

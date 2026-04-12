@@ -19,18 +19,23 @@
 
         public readonly Action Reboot;
 
-        public Kernel(MainMemory memory, CPU[] cpu, ISystemClock systemClock, Action Reboot)
+        public Kernel(MainMemory memory, CPU[] cpu, MMU mmu, ISystemClock systemClock, Action Reboot)
         {
             this.cpu = cpu;
             this.systemClock = systemClock;
             this.Reboot = Reboot;
-            
+
+            for (int i = 0; i < cpu.Length; i++)
+            {
+                cpu[i] = new CPU(this);
+            }
+
             scheduler = new(this, cpu.Length);
             dispatcher = new(this, cpu);
             ioManager = new(this);
             processManager = new(this);
             loaderManager = new(this);
-            memoryManager = new(this, memory);
+            memoryManager = new(this, memory, mmu);
             executionManager = new(this, cpu);
             diagnosticsManager = new(this);
             trapManager = new(this);
@@ -68,6 +73,11 @@
                 scheduler.CheckPreemption(i);
             }
             processManager.ReapProcesses();
+        }
+
+        public void Halt()
+        {
+            processManager.Halt();
         }
 
         public void ReportIfIdle() => ReportIdle?.Invoke();

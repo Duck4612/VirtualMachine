@@ -36,6 +36,7 @@
         public ExecutionResult Interpret()
         {
             var Byte = (INSTR)Read(PC(0)); //fetch
+            cpu.LogInstruction(Byte, PC(0));
             switch (Byte) //decode
             {
                 case INSTR.ADR: //execute
@@ -284,7 +285,7 @@
 
         private ExecutionResult BL()
         {
-            cpu.SetRegister((int)Reg.R5, PC(InstructionSize));
+            cpu.SetRegister(Reg.R5, PC(InstructionSize));
             B();
             return new ExecutionResult();
         }

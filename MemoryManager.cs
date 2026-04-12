@@ -1,4 +1,7 @@
-﻿using static VM.MemoryRequest;
+﻿using System.Drawing;
+using System.Net;
+using System.Security.Cryptography;
+using static VM.MemoryRequest;
 
 namespace VM
 {
@@ -6,28 +9,24 @@ namespace VM
     {
         private readonly Kernel kernel;
         private readonly MainMemory memory;
-        private readonly int lowerMemoryBounds;
-        private readonly int upperMemoryBounds;
-        private readonly Dictionary<int, MemoryRegion> ProcessMemoryMap = [];
-        private readonly Dictionary<int, MemoryRegion> PCBMemoryMap = [];
-        private readonly Dictionary<string, SharedMemoryRegion> sharedSegments = [];
-        private readonly Dictionary<int, List<SharedMemoryRegion>> processRegions = [];
-        private readonly HashSet<SharedMemoryRegion> unlinkedRegions = [];
-        private readonly Dictionary<MemorySection, (int start, int end)> protectedSections;
+        private readonly Dictionary<string, SharedMemoryRegion> shared = [];
 
-        private (int start, int end, IEnumerable<MemoryRegion> regions) GetSectionInfo(MemorySection section)
+        private readonly MMU mmu;
+        private readonly FrameAllocator frameAllocator;
+        private readonly Dictionary<int, int> PCBFrames = []; // pid → frame
+
+        public MemoryManager(Kernel kernel, MainMemory memory, MMU mmu)
         {
-            return section switch
-            {
-                MemorySection.General => (lowerMemoryBounds, upperMemoryBounds, ProcessMemoryMap.Values),
-                MemorySection.Fork => (protectedSections[section].start, protectedSections[section].end, ProcessMemoryMap.Values),
-                MemorySection.SharedMemory => (protectedSections[section].start, protectedSections[section].end, sharedSegments.Values),
-                MemorySection.PCB => (protectedSections[section].start, protectedSections[section].end, PCBMemoryMap.Values),
-                _ => throw new NotSupportedException()
-            };
+            this.kernel = kernel;
+            this.memory = memory;
+            this.mmu = mmu;
+            frameAllocator = new(memory.MemorySize);
         }
 
-        private void WriteToMemory(int address, byte value) => memory.Write(address, value);
+        private void WriteToMemory(int address, byte value) 
+        {
+            memory.Write(address, value);
+        }
         private void WriteIntToMemory(int address, int value)
         {
             memory.Write(address, (byte)(value & 0xFF));
@@ -37,32 +36,35 @@ namespace VM
         }
         private byte ReadFromMemory(int address) => memory.Read(address);
         private int ReadIntFromMemory(int address) => memory.Read(address) | (memory.Read(address + 1) << 8) | (memory.Read(address + 2) << 16) | (memory.Read(address + 3) << 24);
-        
-        private string GetString(int address)
+
+        private string GetString(int pid, int virtualAddress)
         {
-            var bytes = new List<byte>();
-            byte currentByte;
-            while ((currentByte = memory.Read(address++)) != 0)
-            {
-                bytes.Add(currentByte);
-            }
+            var bytes = ReadUntilNull(pid, virtualAddress);
+            //Console.WriteLine($"[ReadString] PID={pid} VA={virtualAddress}");
             return System.Text.Encoding.UTF8.GetString([.. bytes]);
         }
 
-        public MemoryManager(Kernel kernel, MainMemory memory)
+        private List<byte> ReadUntilNull(int pid, int virtualAddress)
         {
-            this.kernel = kernel;
-            this.memory = memory;
-            lowerMemoryBounds = 0;
-            upperMemoryBounds = memory.MemorySize - 1;
-            protectedSections = new()
-            {
-                { MemorySection.Fork, (5000, 6999) },
-                { MemorySection.SharedMemory, (8000, 9999) },
-                { MemorySection.PCB, (7000, 7999) }
-            };
-        }
+            var bytes = new List<byte>();
 
+            while (true)
+            {
+                int physical = Translate(pid, virtualAddress, MemoryPermissions.Read);
+                if (physical < 0)
+                    break;
+                //Console.WriteLine($"  VA {virtualAddress} -> PA {physical}");
+                byte b = ReadFromMemory(physical);
+                //Console.WriteLine($"  VALUE: {b}");
+                if (b == 0)
+                    break;
+
+                bytes.Add(b);
+                virtualAddress++;
+            }
+
+            return bytes;
+        }
 
         public IKernelResult HandleRequest(MemoryRequest request)
         {
@@ -70,61 +72,76 @@ namespace VM
             {
                 case Read r:
                 {
-                    if (!TryValidateAccess(r.Address, r.RequestingPID, MemoryPermissions.Read, out _))
+                    
+                    int physical = Translate(r.PID, r.Address, MemoryPermissions.Read);
+                    if (physical < 0)
                         return KernelResult<byte>.Fail(0);
 
-                    return KernelResult<byte>.Ok(ReadFromMemory(r.Address));
+                    return KernelResult<byte>.Ok(ReadFromMemory(physical));
                 }
                 case ReadString r:
-                {
-                    if (!TryValidateAccess(r.Address, r.RequestingPID, MemoryPermissions.Read, out _))
-                        return KernelResult<string>.Fail("");
-
-                    return KernelResult<string>.Ok(GetString(r.Address));
+                { 
+                    return KernelResult<string>.Ok(GetString(r.PID, r.Address));
                 }
                 case Write r:
                 {
-                    if (!TryValidateAccess(r.Address, r.RequestingPID, MemoryPermissions.Read, out _))
-                        return KernelResult<string>.Fail("");
+                    int physical = Translate(r.PID, r.Address, MemoryPermissions.Write);
+                    if (physical < 0)
+                        return KernelResult.Fail();
 
-                    WriteToMemory(r.Address, r.Value);
+                    WriteToMemory(physical, r.Value);
                     return KernelResult.Ok();
                 }
                 case AllocPCB r:
                 {
                     var accessor = GrantPCBAccess(r.PID);
-                    return KernelResult<PCBMemoryAccessor>.Ok(data: accessor);
-                    }
+                    if (accessor == null)
+                        return KernelResult<PCBMemoryAccessor?>.Fail(data: null);
+                    return KernelResult<PCBMemoryAccessor?>.Ok(data: accessor);
+                }
                 case Alloc r:
                 {
-                    int start = AllocateRegion(r.Size, MemorySection.General, r.PID);
-                    if (start < 0)
-                        return KernelResult<int>.Fail(data: start);
-                    return KernelResult<int>.Ok(data: start);
+                    int addr = AllocatePages(r.PID, r.Size);
+                    return addr < 0 ? KernelResult.Fail() : KernelResult.Ok();
                 }
                 case AllocFork r:
                 {
-                    if (!TryGetRegion(r.ParentPID, out var region))
-                        return KernelResult<int>.Fail(data: -1);
-                    int start = AllocateRegion(r.Size, MemorySection.Fork, r.PID);
-                    if (start < 0)
-                        return KernelResult<int>.Fail(data: start);
-                    CopyMemory(region, start);
-                    return KernelResult<int>.Ok(data: start);                        
-                }
-                case Copy r:
-                {
-                    CopyMemory(r.Source, r.Destination.LowerBound);
-                    return KernelResult.Ok();
-                }
-                case Free r:
-                {
-                    FreeRegion(r.Region.OwnerPid);
-                    return KernelResult.Ok();
+                    if (!mmu.TryGetTable(r.ParentPID, out var parentTable))
+                        return KernelResult<int>.Fail(-1);
+
+                    var childTable = GetPageTable(r.PID);
+
+                    foreach (var (page, parentEntry) in parentTable.entries)
+                    {
+                        if (!parentEntry.Present)
+                            continue;
+
+                        int frame = frameAllocator.Allocate();
+                        if (frame < 0)
+                            return KernelResult<int>.Fail(-1);
+
+                        // Copy memory
+                        CopyPage(r.ParentPID, parentEntry.FrameNumber, frame);
+
+                        // Map into child
+                        childTable[page] = new PageTableEntry(
+                            frame,
+                            Present: true,
+                            Read: parentEntry.Read,
+                            Write: parentEntry.Write,
+                            Execute: parentEntry.Execute
+                        );
+
+                        kernel.Log(LogCatalog.FrameAllocated(r.PID, frame));
+                        kernel.Log(LogCatalog.PageCopied(r.PID, parentEntry.FrameNumber, frame));
+                        kernel.Log(LogCatalog.PageMapped(r.PID, page, frame));
+                    }
+
+                    return KernelResult<int>.Ok(0); // fork doesn't need to return an address
                 }
                 case FreeProcessMemory r:
                 {
-                    FreeRegion(r.PID);
+                    FreeProcessMemory(r.PID);
                     return KernelResult.Ok();
                 }
                 case CreateSharedRegion r:
@@ -151,250 +168,210 @@ namespace VM
                     return KernelResult.Fail();
             }
         }
-        private bool TryValidateAccess(int address, int pid, MemoryPermissions perm, out MemoryRegion? region)
+
+
+        //======================== Shared Memory ========================
+
+        public int AllocatePages(int pid, int size)
         {
-            region = GetRegionForAddress(address, pid);
-            if (region == null)
-                return false;
+            int pagesNeeded = (int)Math.Ceiling((double)size / MMU.PageSize);
 
-            return ValidRegionAccess(region, perm, pid);
-        }
+            var table = GetPageTable(pid);
 
-        private bool IsBelowBounds(int address) => address < lowerMemoryBounds;
-        private bool IsAboveBounds(int address) => address > upperMemoryBounds;
+            int baseVirtualAddress = table.FindFreeVirtualRange(pagesNeeded);
 
-        private static bool RegionContainsAddress(MemoryRegion region, int address) => address >= region.LowerBound && address <= region.UpperBound;
+            if (baseVirtualAddress < 0)
+                return -1;
 
-        private PCBMemoryAccessor GrantPCBAccess(int PID)
-        {
-            var baseAddress = AllocateRegion(PCB.PCBSize, MemorySection.PCB, PID);
-            int read(int offset) => ReadIntFromMemory(baseAddress + (offset * PCB.bytesPerInt));
-            void write(int offset, int value) => WriteIntToMemory(baseAddress + (offset * PCB.bytesPerInt), value);
-            return new PCBMemoryAccessor(read, write);
-        }
+            int startPage = baseVirtualAddress / MMU.PageSize;
+            var allocatedFrames = frameAllocator.Allocate(pagesNeeded);
+            if (allocatedFrames.Length == 0)
+                return -1;
 
-        private MemoryRegion? GetRegionForAddress(int address, int pid = 0)
-        {
-            if (IsBelowBounds(address) || IsAboveBounds(address))
+            for (int i = 0; i < allocatedFrames.Length; i++)
             {
-                kernel.LogError(new ErrorInfo(ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"Attempted access to invalid memory address [{address}]", pid));
-                return null;
+                kernel.Log(LogCatalog.FrameAllocated(pid, allocatedFrames[i]));
+                table[startPage + i] = new PageTableEntry(
+                    allocatedFrames[i],
+                    Present: true,
+                    Read: true,
+                    Write: true
+                ); 
+                kernel.Log(LogCatalog.PageMapped(pid, startPage + i, allocatedFrames[i]));
             }
 
-            var regionsToCheck = ProcessMemoryMap.Values.Union(sharedSegments.Values);
-
-            return regionsToCheck.FirstOrDefault(region => RegionContainsAddress(region,address));
+            return baseVirtualAddress;
         }
 
-        private bool ValidRegionAccess(MemoryRegion region, MemoryPermissions action, int actingPID)
+        private int Translate(int pid, int virtualAddress, MemoryPermissions perm)
         {
-            if (!region.Permissions.TryGetValue(actingPID, out var permissions) || !permissions.HasFlag(action))
+            int physical = mmu.TranslateAddress(pid, virtualAddress, perm);
+
+            if (physical < 0)
             {
-                kernel.LogError(new ErrorInfo(ErrorCode.PermissionDenied, kernel.TickCount(), $"PID {actingPID} does not have {action} permission for region [{region.LowerBound}-{region.UpperBound}]", actingPID));
-                return false;
+                kernel.LogError(new ErrorInfo(ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"Invalid access at VA {virtualAddress}", pid));
+            }
+            else
+            {
+                kernel.Log(LogCatalog.AddressTranslated(pid, virtualAddress, physical));
             }
 
-            ProcessMemoryMap.TryGetValue(region.OwnerPid, out var ownedRegion);
-            if (!processRegions.TryGetValue(actingPID, out var sharedRegions))
-                sharedRegions = [];
+            return physical;
+        }
 
-            if (ownedRegion != region && !sharedRegions.Contains(region))
+        public PageTable GetPageTable(int pid)
+        {
+            if (!mmu.TryGetTable(pid, out var _))
+                mmu.Add(pid);
+
+            return mmu[pid];
+        }
+
+        public void FreeProcessMemory(int pid)
+        {
+            if (!mmu.TryGetTable(pid, out var table))
+                return;
+
+
+            foreach (var entry in table.entries.Values)
             {
-                kernel.LogError(new ErrorInfo(ErrorCode.PermissionDenied, kernel.TickCount(), $"PID {actingPID} does not have access to region [{region.LowerBound}-{region.UpperBound}]", actingPID));
-                return false;
-            }
-
-            return true;
-        }
-
-
-        private static bool IsOverlapping(MemoryRegion region1, MemoryRegion region2)
-        {
-            return (region1.LowerBound <= region2.UpperBound && region2.LowerBound <= region1.UpperBound);
-        }
-
-        private static bool IsOverlaping(int lower1, int upper1, int lower2, int upper2)
-        {
-            return (lower1 <= upper2 && lower2 <= upper1);
-        }
-
-        private bool IsInProtectedRange(int lower, int upper)
-        {
-            foreach (var (start, end) in protectedSections.Values)
-            {
-                if (IsOverlaping(lower, upper, start, end))
+                if (entry.Present)
                 {
-                    kernel.LogError(new ErrorInfo(ErrorCode.ProtectedMemory, kernel.TickCount(), $"Attempted access to protected range [{start}-{end}]", 0));
-                    return true;
+                    kernel.Log(LogCatalog.FrameFreed(pid, entry.FrameNumber));
+                    frameAllocator.Free(entry.FrameNumber);
                 }
             }
 
-            return false;
-        }
-
-        private void AddRegion(MemoryRegion region)
-        {
-            ProcessMemoryMap[region.OwnerPid] = region;
-        }
-
-        private void FreeRegion(int PID)
-        {
-            if (!ProcessMemoryMap.Remove(PID))
+            if (PCBFrames.TryGetValue(pid, out var frame))
             {
-                kernel.LogError(new ErrorInfo( ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"Attempted to remove non-existent memory region for PID {PID}", PID));
+                frameAllocator.Free(frame);
+                kernel.Log(LogCatalog.FrameFreed(pid, frame));
+            }
+
+            mmu.Remove(pid);
+        }
+
+        private void CopyPage(int pid, int fromFrame, int toFrame)
+        {
+            int fromBase = fromFrame * MMU.PageSize;
+            int toBase = toFrame * MMU.PageSize;
+
+            for (int i = 0; i < MMU.PageSize; i++)
+            {
+                kernel.Log(LogCatalog.PageCopied(pid, fromFrame, toFrame));
+                byte value = ReadFromMemory(fromBase + i);
+                WriteToMemory(toBase + i, value);
             }
         }
 
-        private bool TryGetRegion(int pid, out MemoryRegion region)
-        {
-            return ProcessMemoryMap.TryGetValue(pid, out region!);
-        }
+        //======================== Shared Memory ========================
 
-        private int AllocateRegion(int size, MemorySection sectionType, int regionOwnerPID)
+        public int CreateShared(string key, int size, int ownerPid)
         {
-            var region = FindFreeRegion(size, sectionType);
-            region.OwnerPid = regionOwnerPID;
+            int pages = (int)Math.Ceiling((double)size / MMU.PageSize);
 
-            if (region.LowerBound == -1)
+            var region = new SharedMemoryRegion(key);
+
+            kernel.Log(LogCatalog.SharedMemoryCreated(ownerPid, key, size));
+
+            var allocatedFrames = frameAllocator.Allocate(pages);
+            if (allocatedFrames.Length == 0)
                 return -1;
 
-            kernel.Log(LogCatalog.AllocateMemory(region.LowerBound, region.UpperBound, sectionType, region.OwnerPid));
-            switch (sectionType)
+            for (int i = 0; i < allocatedFrames.Length; i++)    //this is going from i=0 to lenght, but the write to memory 0 should be for each frame not for 0 to length
             {
-                case MemorySection.General:
-                    AddRegion(region);
-                    break;
-                case MemorySection.Fork:
-                    AddRegion(region);
-                    break;
-                case MemorySection.PCB:
-                    PCBMemoryMap[regionOwnerPID] = region;
-                    break;
-            }   
-
-            return region.LowerBound;
-        }
-
-        private MemoryRegion FindFreeRegion(int size, MemorySection sectionType = MemorySection.General)
-        {
-            var (newRegionStart, sectionUpperBound, regionList) = GetSectionInfo(sectionType);
-            foreach (var region in regionList)
-            {
-                var newRegion = new MemoryRegion(newRegionStart, newRegionStart + size);
-                if (newRegion.UpperBound > sectionUpperBound)
-                    return new MemoryRegion(-1, -1, -1);
-
-                if (sectionType == MemorySection.General && IsInProtectedRange(newRegion.LowerBound, newRegion.UpperBound))
+                region.Frames.Add(allocatedFrames[i]);
+                kernel.Log(LogCatalog.FrameAllocated(ownerPid, allocatedFrames[i]));
+                for (int j = 0; j < MMU.PageSize; j++)
                 {
-                    newRegionStart = protectedSections.Values.Select(s => s.end).Max() + 1;
-                    continue;
+                    var address = allocatedFrames[i] * MMU.PageSize + j;
                 }
-
-                if (IsOverlapping(newRegion, region))
-                {
-                    newRegionStart = region.UpperBound + 1;
-                    continue;
-                }
-
-                return newRegion;
             }
 
-            if (newRegionStart + size > sectionUpperBound)
-                return new MemoryRegion(-1, -1, -1);
+            shared[key] = region;
 
-            return new MemoryRegion(newRegionStart, newRegionStart + size);
+            return AttachShared(key, ownerPid);
         }
 
-        public void CopyMemory(MemoryRegion from, int to)
+        public int AttachShared(string key, int pid)
         {
-            for (int i = 0; i < from.Size; i++)
-            {
-                byte value = ReadFromMemory(from.LowerBound + i);
-                WriteToMemory(to + i, value);
-            }
-        }
-
-        private int CreateShared(string key, int size, int owner)
-        {
-            if (sharedSegments.ContainsKey(key))
+            if (!shared.TryGetValue(key, out var region))
                 return -1;
 
-            var region = FindFreeRegion(size, MemorySection.SharedMemory);
+            var table = GetPageTable(pid);
 
-            if (region.LowerBound == -1)
-                return -1;
-
-            region.OwnerPid = owner;
-
-            var shared = new SharedMemoryRegion(key, region);
-
-            sharedSegments[key] = shared;
-
-            kernel.Log(LogCatalog.SharedMemoryCreated(owner, key, size));
-
-            return shared.LowerBound;
-        }
-
-        private int AttachShared(string key, int PID)
-        {
-            if (!sharedSegments.TryGetValue(key, out var region))
+            int baseAddr = table.FindFreeVirtualRange(region.Frames.Count);
+            int startPage = baseAddr / MMU.PageSize;
+            kernel.Log(LogCatalog.SharedMemoryAttached(pid, key));
+            for (int i = 0; i < region.Frames.Count; i++)
             {
-                kernel.LogError(new ErrorInfo(ErrorCode.InvalidMemoryRange, kernel.TickCount(), $"No shared memory segment found with key '{key}'", PID));
-                return -1;
+                kernel.Log(LogCatalog.PageMapped(pid, startPage + i, region.Frames[i], shared: true));
+                table[startPage + i] = new PageTableEntry(
+                    region.Frames[i],
+                    Present: true,
+                    Read: true,
+                    Write: true
+                );
             }
 
-            region.AttachedPIDs.Add(PID);
-            region.Permissions[PID] = MemoryPermissions.Read | MemoryPermissions.Write;
-            if (!processRegions.TryGetValue(PID, out List<SharedMemoryRegion>? value))
-            {
-                value = [];
-                processRegions[PID] = value;
-            }
 
-            value.Add(region);
-
-            kernel.Log(LogCatalog.SharedMemoryAttached(PID, key));
-
-            return region.LowerBound;
+            return baseAddr;
         }
 
         private void DetachShared(string key, int PID)
         {
-            if (!sharedSegments.TryGetValue(key, out var region))
+            if (!shared.TryGetValue(key, out var region))
                 return;
 
-            region.AttachedPIDs.Remove(PID);
-            if (processRegions.TryGetValue(PID, out var regions))
-                regions.Remove(region);
+            region.Detach(PID);
 
             kernel.Log(LogCatalog.SharedMemoryDetached(PID, key));
-            if (unlinkedRegions.Contains(region) && region.AttachedPIDs.Count == 0)
-            {
-                kernel.Log(LogCatalog.SharedMemoryUnlinked(PID, key, 0));
-                sharedSegments.Remove(key);
-            }
         }
 
         private void UnlinkShared(string key, int PID)
         {
-            if (!sharedSegments.TryGetValue(key, out var region))
+            if (!shared.TryGetValue(key, out var region))
                 return;
 
-            region.AttachedPIDs.Remove(PID);
-            if (processRegions.TryGetValue(PID, out var regionList))
-                regionList.Remove(region);
+            region.Detach(PID);
 
-            var remainingAttached = region.AttachedPIDs.Count;
+            kernel.Log(LogCatalog.SharedMemoryUnlinked(PID, key, region.RefCount));
+            
+            if (region.RefCount == 0)
+            {
+                foreach (var frame in region.Frames)
+                {
+                    frameAllocator.Free(frame);
+                    kernel.Log(LogCatalog.FrameFreed(PID, frame));
+                }
+                    
+                shared.Remove(key);
+            }
+        }
 
-            kernel.Log(LogCatalog.SharedMemoryUnlinked(PID, key, remainingAttached));
-            if (remainingAttached == 0)
+        private PCBMemoryAccessor? GrantPCBAccess(int pid)
+        {
+            var frame = frameAllocator.Allocate();
+            if (frame == -1)
+                return null;
+
+            kernel.Log(LogCatalog.FrameAllocated(pid, frame));
+
+            int read(int offset)
             {
-                sharedSegments.Remove(key);
+                int addr = frame * MMU.PageSize + (offset * PCB.bytesPerInt);
+                return ReadIntFromMemory(addr);
             }
-            else
+
+            void write(int offset, int value)
             {
-                unlinkedRegions.Add(region);
+                int addr = frame * MMU.PageSize + (offset * PCB.bytesPerInt);
+                WriteIntToMemory(addr, value);
             }
+
+            PCBFrames[pid] = frame;
+
+            return new PCBMemoryAccessor(read, write);
         }
     }
 }

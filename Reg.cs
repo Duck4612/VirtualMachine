@@ -14,12 +14,8 @@
         Z = 9,      //Flag Register, used for comparisons
         SB = 10,    //Stack Base, holds the starting address of the stack segment in this design
         PC = 11,    //Program Counter, holds the address of the next instruction to execute
-        BR = 12,    //Base Register, used for base address of code segment in this design
-        IR = 13,    //Instruction Regiter, holds the initial location of PC (used for diagnostics display)
+        IR = 12,    //Instruction Regiter, holds the initial location of PC (used for diagnostics display)
 
-
-
-
-        Length = 14
+        Length = 13
     }
 }
