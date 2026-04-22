@@ -7,9 +7,11 @@
 
         public record Write(int PID, int Address, byte Value) : MemoryRequest;
 
-        public record Alloc(int PID, int Size) : MemoryRequest;
-        public record AllocFork(int PID, int ParentPID) : MemoryRequest;
+        public record Alloc(int PID, int Size) : MemoryRequest, IKernelRequest<int>;
+        public record AllocFork(int PID, int ParentPID) : MemoryRequest, IKernelRequest<int>;
         public record AllocPCB(int PID) : MemoryRequest, IKernelRequest<PCBMemoryAccessor?>;
+
+        public record GetSharedMem() : MemoryRequest, IKernelRequest<Dictionary<string, SharedMemoryRegion>>;
 
         public record FreeProcessMemory(int PID) : MemoryRequest;
         public record CreateSharedRegion(int Owner, string Key, int Size) : MemoryRequest, IKernelRequest<int>;

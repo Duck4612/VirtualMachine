@@ -1,7 +1,4 @@
-﻿using System.Drawing;
-using System.Net;
-using System.Security.Cryptography;
-using static VM.MemoryRequest;
+﻿using static VM.MemoryRequest;
 
 namespace VM
 {
@@ -10,6 +7,7 @@ namespace VM
         private readonly Kernel kernel;
         private readonly MainMemory memory;
         private readonly Dictionary<string, SharedMemoryRegion> shared = [];
+        private readonly HashSet<string> toRelease = [];
 
         private readonly MMU mmu;
         private readonly FrameAllocator frameAllocator;
@@ -102,7 +100,7 @@ namespace VM
                 case Alloc r:
                 {
                     int addr = AllocatePages(r.PID, r.Size);
-                    return addr < 0 ? KernelResult.Fail() : KernelResult.Ok();
+                    return addr < 0 ? KernelResult<int>.Fail(-1) : KernelResult<int>.Ok(0);
                 }
                 case AllocFork r:
                 {
@@ -164,6 +162,8 @@ namespace VM
                     UnlinkShared(r.Key, r.PID);
                     return KernelResult.Ok();
                 }
+                case GetSharedMem r:
+                    return KernelResult<Dictionary<string, SharedMemoryRegion>>.Ok(new Dictionary<string, SharedMemoryRegion>(shared));
                 default:
                     return KernelResult.Fail();
             }
@@ -314,6 +314,7 @@ namespace VM
                 );
             }
 
+            region.Attach(pid);
 
             return baseAddr;
         }
@@ -324,8 +325,17 @@ namespace VM
                 return;
 
             region.Detach(PID);
-
             kernel.Log(LogCatalog.SharedMemoryDetached(PID, key));
+            if (toRelease.Contains(key) && region.RefCount == 0)
+            {
+                kernel.Log(LogCatalog.SharedMemoryUnlinked(PID, key, region.RefCount));
+                ReleaseShared(key);
+                foreach (var frame in region.Frames)
+                {
+                    frameAllocator.Free(frame);
+                    kernel.Log(LogCatalog.FrameFreed(PID, frame));
+                }
+            }
         }
 
         private void UnlinkShared(string key, int PID)
@@ -333,20 +343,14 @@ namespace VM
             if (!shared.TryGetValue(key, out var region))
                 return;
 
-            region.Detach(PID);
+            toRelease.Add(key);
+            DetachShared(key, PID);
+        }
 
-            kernel.Log(LogCatalog.SharedMemoryUnlinked(PID, key, region.RefCount));
-            
-            if (region.RefCount == 0)
-            {
-                foreach (var frame in region.Frames)
-                {
-                    frameAllocator.Free(frame);
-                    kernel.Log(LogCatalog.FrameFreed(PID, frame));
-                }
-                    
-                shared.Remove(key);
-            }
+        private void ReleaseShared(string key)
+        {
+            shared.Remove(key);
+            toRelease.Remove(key);
         }
 
         private PCBMemoryAccessor? GrantPCBAccess(int pid)

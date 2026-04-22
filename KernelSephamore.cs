@@ -3,8 +3,9 @@
     public class KernelSemaphore : IWaitable
     {
         private int count;
-        private readonly Queue<PCB> waiting = new();
-        private readonly List<PCB> ready = new();
+        public int Count => count;
+        private readonly Queue<PCB> waiting = [];
+        private readonly List<PCB> ready = [];
 
         public KernelSemaphore(int initialCount)
         {
@@ -26,7 +27,7 @@
             waiting.Enqueue(pcb);
         }
 
-        public bool Release()
+        public bool Signal()
         {
             if (waiting.Count > 0)
             {

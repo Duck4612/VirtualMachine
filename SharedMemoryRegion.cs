@@ -1,4 +1,6 @@
 ﻿
+using System.Text;
+
 namespace VM
 {
     public class SharedMemoryRegion(string key)
@@ -20,6 +22,16 @@ namespace VM
         {
             if (AttachedPIDs.Remove(pid))
                 RefCount--;
+        }
+
+        public string AttachedString()
+        {
+            var sb = new StringBuilder();
+            foreach (int pid in AttachedPIDs)
+            {
+                sb.Append($"{pid} ");
+            }
+            return sb.ToString();
         }
     }
 }

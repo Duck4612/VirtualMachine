@@ -19,6 +19,8 @@
         public void DisplayVerboseSettings() => kernel.Request(new DiagnosticsRequest.DisplayVerboseSettings());
         public void SubmitPrograms(List<(string path, int arrival)> programs) => kernel.Request(new LoaderRequest.SubmitPrograms(Programs: programs));
         public void ErrorDump() => kernel.Request(new DiagnosticsRequest.ErrorDump(PCB: PCB.Null));
+        public void IPCDump() => kernel.Request(new DiagnosticsRequest.IPCDump());
         public void Halt() => kernel.Halt();
+        public void Kill(int PID) => kernel.Kill(PID);
     }
 }

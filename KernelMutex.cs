@@ -3,8 +3,11 @@
     public class KernelMutex : IWaitable
     {
         private PCB owner = PCB.Null;
-        private readonly Queue<PCB> waiting = new();
-        private readonly List<PCB> ready = new();
+        private readonly Queue<PCB> waiting = [];
+        private readonly List<PCB> ready = [];
+
+        public bool IsLocked => owner != PCB.Null;
+        public int OwnerPID => owner.PID;
 
         public bool TryLock(PCB pcb)
         {

@@ -1,6 +1,6 @@
 {
-  "InputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\NsumC2.asm",
-  "OutputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\NsumC2.osx",
+  "InputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\sumForkP.asm",
+  "OutputFile": "C:\\Users\\James\\CS\\6510\\VM\\Programs\\sumForkP.osx",
   "LoaderAddress": 1,
   "Verbose": 1
 }

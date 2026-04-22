@@ -22,6 +22,10 @@ VA4 .WORD
 VA5 .WORD
 VA6 .WORD
 
+ADR R0 MUT1 
+SWI 14
+SWI 15
+
 ADR R2 VA1		;for each shared memory region to allocate, put the virtual address of SHM[n] in VA[n]
 ADR R0 SHM1
 SWI 17

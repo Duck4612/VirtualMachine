@@ -8,10 +8,17 @@
         public bool Read;
         public bool Write;
         public bool Execute;
-        public static PageTableEntry NotPresent => new PageTableEntry(-1, false);
-        public PageTableEntry(int frameNumber, bool Present, bool Read = false, bool Write = false, bool Execute = false)
+
+        //physical address
+        //virtual address
+        //valid/invalid bit
+        //read bit
+        //dirty bit
+
+        public static PageTableEntry NotPresent => new(-1, false);
+        public PageTableEntry(int FrameNumber, bool Present, bool Read = false, bool Write = false, bool Execute = false)
         {
-            this.FrameNumber = frameNumber;
+            this.FrameNumber = FrameNumber;
             this.Present = Present;
             this.Read = Read;
             this.Write = Write;

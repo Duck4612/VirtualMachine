@@ -37,57 +37,34 @@
         {
             var Byte = (INSTR)Read(PC(0)); //fetch
             cpu.LogInstruction(Byte, PC(0));
-            switch (Byte) //decode
+            return Byte switch //decode
             {
-                case INSTR.ADR: //execute
-                    return ADR();
-                case INSTR.MOV:
-                    return MOV();
-                case INSTR.STR:
-                    return STR();
-                case INSTR.STRB:
-                    return STRB();
-                case INSTR.LDR:
-                    return LDR();
-                case INSTR.LDRB:
-                    return LDRB();
-                case INSTR.BX:
-                    return BX();
-                case INSTR.B:
-                    return B();
-                case INSTR.BNE:
-                    return BNE();
-                case INSTR.BGT:
-                    return BGT();
-                case INSTR.BLT:
-                    return BLT();
-                case INSTR.BEQ:
-                    return BEQ();
-                case INSTR.CMP:
-                    return CMP();
-                case INSTR.AND:
-                    return AND();
-                case INSTR.ORR:
-                    return ORR();
-                case INSTR.EOR:
-                    return EOR();
-                case INSTR.ADD:
-                    return ADD();
-                case INSTR.SUB:
-                    return SUB();
-                case INSTR.MUL:
-                    return MUL();
-                case INSTR.DIV:
-                    return DIV();
-                case INSTR.SWI:
-                    return SWI();
-                case INSTR.BL:
-                    return BL();
-                case INSTR.MVI:
-                    return MVI();
-                default:
-                    return new ExecutionResult(Error: ErrorCode.IllegalInstruction, Message: $"Unrecognized instruction {Byte}");
-            }
+                //execute
+                INSTR.ADR => ADR(),
+                INSTR.MOV => MOV(),
+                INSTR.STR => STR(),
+                INSTR.STRB => STRB(),
+                INSTR.LDR => LDR(),
+                INSTR.LDRB => LDRB(),
+                INSTR.BX => BX(),
+                INSTR.B => B(),
+                INSTR.BNE => BNE(),
+                INSTR.BGT => BGT(),
+                INSTR.BLT => BLT(),
+                INSTR.BEQ => BEQ(),
+                INSTR.CMP => CMP(),
+                INSTR.AND => AND(),
+                INSTR.ORR => ORR(),
+                INSTR.EOR => EOR(),
+                INSTR.ADD => ADD(),
+                INSTR.SUB => SUB(),
+                INSTR.MUL => MUL(),
+                INSTR.DIV => DIV(),
+                INSTR.SWI => SWI(),
+                INSTR.BL => BL(),
+                INSTR.MVI => MVI(),
+                _ => new ExecutionResult(Error: ErrorCode.IllegalInstruction, Message: $"Unrecognized instruction {Byte}"),
+            };
         }
 
         private ExecutionResult ADR()

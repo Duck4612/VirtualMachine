@@ -50,7 +50,7 @@
                     kernel.Request(new ProcessRequest.Exit(PID: PID));
                     kernel.Log(LogCatalog.Exit(PCB, PCB.ExitCode));
                     break;
-                case INTRPT.SemInit or INTRPT.SemWait or INTRPT.SemSignal or INTRPT.MutexInit or INTRPT.MutexLock or INTRPT.MutexUnlock:
+                case INTRPT.SemInit or INTRPT.SyncWait or INTRPT.SyncSignal or INTRPT.SyncRelease or INTRPT.MutexInit:
                     if (!ProcessSyncObjectTrap(PCB, interrupt))
                         return KernelResult.Fail();
                     break;
@@ -59,22 +59,22 @@
                         return KernelResult.Fail();
                     break;
                 case INTRPT.Print0:
-                    Output($"The result of register 0 is {PCB.registers.R0}");
+                    Output($"[PID {PCB.PID}] register 0 is {PCB.registers.R0}");
                     break;
                 case INTRPT.Print1:
-                    Output($"The result of register 1 is {PCB.registers.R1}");
+                    Output($"[PID {PCB.PID}] register 1 is {PCB.registers.R1}");
                     break;
                 case INTRPT.Print2:
-                    Output($"The result of register 2 is {PCB.registers.R2}");
+                    Output($"[PID {PCB.PID}] register 2 is {PCB.registers.R2}");
                     break;
                 case INTRPT.Print3:
-                    Output($"The result of register 3 is {PCB.registers.R3}");
+                    Output($"[PID {PCB.PID}] register 3 is {PCB.registers.R3}");
                     break;
                 case INTRPT.Print4:
-                    Output($"The result of register 4 is {PCB.registers.R4}");
+                    Output($"[PID {PCB.PID}] register 4 is {PCB.registers.R4}");
                     break;
                 case INTRPT.Print5:
-                    Output($"The result of register 5 is {PCB.registers.R5}");
+                    Output($"[PID {PCB.PID}] register 5 is {PCB.registers.R5}");
                     break;
                 case INTRPT.IOSimulation:
                     IOSimulation(PCB);
@@ -89,6 +89,7 @@
                     break;
                 default:
                     kernel.LogError(new ErrorInfo(ErrorCode: ErrorCode.InvalidTrap, Timestamp: kernel.TickCount(), Message: $"Loading unknown interrupt: {interrupt}", PID: PCB.PID));
+                    kernel.Request(new ProcessRequest.SetStatus(PID: PID, Status: ProgramStatus.Terminated));
                     break;
             }
 
@@ -103,11 +104,10 @@
             IPCRequest request = intrpt switch
             {
                 INTRPT.SemInit => new IPCRequest.CreateSemaphore(PID: PCB.PID, Key: key, InitialCount: IPCValue(PCB)),
-                INTRPT.SemWait => new IPCRequest.WaitSemaphore(PCB, key),
-                INTRPT.SemSignal => new IPCRequest.SignalSemaphore(PID: PCB.PID, key),
                 INTRPT.MutexInit => new IPCRequest.CreateMutex(PID: PCB.PID, key),
-                INTRPT.MutexLock => new IPCRequest.LockMutex(PCB, key),
-                INTRPT.MutexUnlock => new IPCRequest.UnlockMutex(PCB, key),
+                INTRPT.SyncWait => new IPCRequest.Wait(PCB, key),
+                INTRPT.SyncRelease => new IPCRequest.Release(PCB, key),
+                INTRPT.SyncSignal => new IPCRequest.Signal(PCB: PCB, key),
                 _ => throw new Exception("Invalid interrupt for ProcessSyncObjectTrap")
             };
 

@@ -59,6 +59,14 @@
         private int PIDCounter = 1;
         private int AssignPID => PIDCounter++;
 
+
+        public void Halt(int PID)
+        {
+            processTable.TryGetValue(PID, out var process);
+            if (process == null)
+                return;
+            SetStatus(process, ProgramStatus.Terminated);
+        }
         public void Halt()
         {
             foreach (var PCB in processTable.Values)
@@ -199,6 +207,7 @@
             var processResult = processTable.TryGetValue(parentPID, out var parent) //parentPID is the requesting parent, -1 if pcb creation is not from a parent process
                 ? kernel.Request(new MemoryRequest.AllocFork(PID: PID, ParentPID: parentPID))
                 : kernel.Request(new MemoryRequest.Alloc(Size: processSize, PID: PID));
+
             if (!processResult.Success)
             {
                 //dealloc pcb memory if process memory allocation fails to avoid leaks

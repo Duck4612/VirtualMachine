@@ -18,18 +18,18 @@ Link .WORD
 LastProduced .WORD
 
 ADR R0 MUTEX		;get mutex key
-SWI 13 			;initialize mutex
-SWI 14			;lock mutex while finishing initialization
+SWI 11 			;initialize mutex
+SWI 12			;lock mutex while finishing initialization
 
 MVI R1 4		;in and out are 4 bytes (for an int)
 ADR R2 InAdr		;get address to store In shared memory region address
 ADR R0 InKey		;get In key
-SWI 16			;create In shm 
+SWI 20			;create In shm 
 STR R0 R2		;store In address at InAdr
 
 ADR R2 OutAdr		;same as above except for out
 ADR R0 OutKey
-SWI 16
+SWI 20
 STR R0 R2
 
 ADR R1 Buffersize	;get buffer size
@@ -37,11 +37,11 @@ LDR R1 R1
 
 ADR R2 BufferAdr	;same as above except for Buffer
 ADR R0 BufferKey
-SWI 16
+SWI 20
 STR R0 R2
 
 ADR R0 MUTEX		;get mutex key
-SWI 15			;unlock mutex 
+SWI 13			;unlock mutex 
 
 MutexLoop
 	BL ProduceLoop		;go to produce
@@ -79,7 +79,7 @@ MutexLoop
 	;R5 = in + 1 (really in + 4 because an int is 4 bytes)
 
 	ADR R0 MUTEX		;get mutex key
-	SWI 14			;lock mutex
+	SWI 12			;lock mutex
 
 	ADR R3 LastProduced	;R3 = last produced value
 	LDR R3 R3
@@ -94,7 +94,7 @@ MutexLoop
 	LDR R2 R2
 	STR R5 R2		;store In + 1 mod buffersize (R5) at In address (R2)
 
-	SWI 15			;unlock mutex
+	SWI 13			;unlock mutex
 
 	B MutexLoop		;
 
@@ -131,7 +131,15 @@ ProduceLoop
 	BNE MutexLink
 
 	;clean up shared memory
-
+	
+	ADR R0 InKey
+	SWI 23
+	ADR R0 OutKey
+	SWI 23
+	ADR R0 BufferKey
+	SWI 23
+	ADR R0 MUTEX
+	SWI 14
 	SWI 0
 
 MutexLink

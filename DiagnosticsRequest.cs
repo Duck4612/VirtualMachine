@@ -6,8 +6,9 @@
         public record LogError(ErrorInfo ErrorInfo) : DiagnosticsRequest;
         public record MemoryDump(PCB PCB) : DiagnosticsRequest;
         public record CoreDump(PCB PCB) : DiagnosticsRequest;
-        public record ErrorDump(PCB? PCB = null) : DiagnosticsRequest;
+        public record ErrorDump(PCB PCB) : DiagnosticsRequest;
         public record DebugDump() : DiagnosticsRequest;
+        public record IPCDump() : DiagnosticsRequest;
         public record GetSchedulingStats() : DiagnosticsRequest, IKernelRequest<Dictionary<int, SchedulingStats>>;
         public record RecordSchedulingStats(PCB PCB) : DiagnosticsRequest;
         public record PrintSchedulingStats() : DiagnosticsRequest;

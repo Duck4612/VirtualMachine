@@ -48,6 +48,7 @@
         {
             systemClock.TickOccurred += Tick;
             processManager.PCBTerminating += dispatcher.SaveContextForTerminatingPCB;
+            processManager.PCBTerminating += ipcManager.UnlinkProcess;
             scheduler.ProcessPreempted += processManager.PreemptProcess;
             scheduler.ProcessPreempted += dispatcher.PreemptProcess;
         }
@@ -78,6 +79,11 @@
         public void Halt()
         {
             processManager.Halt();
+        }
+
+        public void Kill(int PID)
+        {
+            processManager.Halt(PID);
         }
 
         public void ReportIfIdle() => ReportIdle?.Invoke();

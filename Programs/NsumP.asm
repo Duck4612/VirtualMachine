@@ -30,14 +30,10 @@ Link .WORD
 LastProduced .WORD
 
 
-ADR R0 EMPT		;initialize "empty" semaphore with 6 initial count (total mutex buffers)
-MVI R1 6
-SWI 10 
-ADR R0 FULL		;initialize "full" semaphore with 0 initial count
-MVI R1 0
-SWI 10 
+
 ADR R0 MUT1
 SWI 13 
+SWI 14
 ADR R0 MUT2
 SWI 13 
 ADR R0 MUT3
@@ -48,6 +44,13 @@ ADR R0 MUT5
 SWI 13 
 ADR R0 MUT6
 SWI 13 
+
+ADR R0 EMPT		;initialize "empty" semaphore with 6 initial count (total mutex buffers)
+MVI R1 6
+SWI 10 
+ADR R0 FULL		;initialize "full" semaphore with 0 initial count
+MVI R1 0
+SWI 10 
 
 MVI R1 4		;each shared memory will have size of 4 bytes
 
@@ -80,6 +83,9 @@ ADR R2 VA6
 ADR R0 SHM6
 SWI 16
 STR R0 R2
+
+ADR R0 MUT1
+SWI 15
 
 MVI R1 1		;R1 functions as increment holder
 
@@ -124,7 +130,7 @@ MutexLoop
 	BL ProduceLoop	;produce
 	ADR R0 EMPT	;wait empty
 	SWI 11
-	ADR R0 MUT1	;wait Mutex1
+	ADR R0 MUT3	;wait Mutex1
 	SWI 14
 
 	ADR R0 LastProduced
@@ -133,7 +139,7 @@ MutexLoop
 	LDR R0 R0
 	STR R2 R0
 
-	ADR R0 MUT1 	;unlock mutexn
+	ADR R0 MUT3 	;unlock mutexn
 	SWI 15
 	ADR R0 FULL 	;signal full
 	SWI 12
@@ -142,7 +148,7 @@ MutexLoop
 	BL ProduceLoop	;produce
 	ADR R0 EMPT	;wait empty
 	SWI 11
-	ADR R0 MUT2	;wait Mutex1
+	ADR R0 MUT4	;wait Mutex1
 	SWI 14
 
 	ADR R0 LastProduced
@@ -151,7 +157,7 @@ MutexLoop
 	LDR R0 R0
 	STR R2 R0
 
-	ADR R0 MUT2 	;unlock mutexn
+	ADR R0 MUT4 	;unlock mutexn
 	SWI 15
 	ADR R0 FULL 	;signal full
 	SWI 12
@@ -160,7 +166,7 @@ MutexLoop
 	BL ProduceLoop	;produce
 	ADR R0 EMPT	;wait empty
 	SWI 11
-	ADR R0 MUT1	;wait Mutex1
+	ADR R0 MUT5	;wait Mutex1
 	SWI 14
 
 	ADR R0 LastProduced
@@ -169,7 +175,7 @@ MutexLoop
 	LDR R0 R0
 	STR R2 R0
 
-	ADR R0 MUT1 	;unlock mutexn
+	ADR R0 MUT5 	;unlock mutexn
 	SWI 15
 	ADR R0 FULL 	;signal full
 	SWI 12
@@ -178,7 +184,7 @@ MutexLoop
 	BL ProduceLoop	;produce
 	ADR R0 EMPT	;wait empty
 	SWI 11
-	ADR R0 MUT2	;wait Mutex1
+	ADR R0 MUT6	;wait Mutex1
 	SWI 14
 
 	ADR R0 LastProduced
@@ -187,7 +193,7 @@ MutexLoop
 	LDR R0 R0
 	STR R2 R0
 
-	ADR R0 MUT2 	;unlock mutexn
+	ADR R0 MUT6 	;unlock mutexn
 	SWI 15
 	ADR R0 FULL 	;signal full
 	SWI 12

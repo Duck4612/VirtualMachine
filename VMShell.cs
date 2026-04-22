@@ -88,11 +88,21 @@ namespace VM
                 case "debug":
                     kernel.DebugDump();
                     break;
+                case "ipcdump":
+                    kernel.IPCDump();
+                    break;
                 case "reboot":
                     kernel.Reboot();
                     break;
                 case "halt":
                     kernel.Halt();
+                    break;
+                case "kill":
+                    if (!(command.Length > 1))
+                        break;
+                    if (!int.TryParse(command[1], out int value))
+                        break;
+                    kernel.Kill(value);
                     break;
                 case "quit":
                     Environment.Exit(0);

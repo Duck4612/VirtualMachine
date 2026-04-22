@@ -14,22 +14,22 @@ Buffersize .WORD 24
 TimesToLoop .WORD 30
 
 ADR R0 MUTEX		;wait here for mutex (allows the producer to complete initialization of In/Out/Buffer Shm regions)
-SWI 14
-SWI 15
+SWI 12
+SWI 13
 
 ADR R2 InAdr		;for each region, get the address for where to store the shm address
 ADR R0 InKey		;get the shm key
-SWI 17			;attach to the shm region
+SWI 21			;attach to the shm region
 STR R0 R2		;store the shm region
 
 ADR R2 OutAdr
 ADR R0 OutKey
-SWI 17
+SWI 21
 STR R0 R2
 
 ADR R2 BufferAdr
 ADR R0 BufferKey
-SWI 17
+SWI 21
 STR R0 R2
 
 MutexLoop
@@ -65,23 +65,23 @@ MutexLoop
 	;R2 = in (and later the address to store in + 1)
 	;R3 = the produced value
 	;R4 = the address of where to store	
-	;R5 = out + 1 (really in + 4 because an int is 4 bytes)
+	;R5 = out + 4 (really in + 4 because an int is 4 bytes)
 
 	ADR R0 MUTEX
-	SWI 14
+	SWI 12			;lock mutex
+
+	;check
 
 	ADR R4 BufferAdr	;R4 = address for buffer address
 	LDR R4 R4		;R4 = buffer base address
 	ADD R4 R4 R3		;R4 += Out
-	LDR R4 R4		;R4 = value at (Buffer + Out)
-
-	LDR R2 R4		
+	LDR R2 R4		;R2 = value at (Buffer + Out)		
 
 	ADR R3 OutAdr
 	LDR R3 R3
-	STR R5 R3		;store Out + 1 mod buffersize (R5) at Out address (R3)
+	STR R5 R3		;store Out + 4 mod buffersize (R5) at Out address (R3)
 
-	SWI 15			;release mutex
+	SWI 13			;unlock mutex
 
 	SWI 32			;print out consumed value
 
